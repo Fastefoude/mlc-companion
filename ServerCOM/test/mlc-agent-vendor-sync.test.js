@@ -1,11 +1,14 @@
 "use strict";
 
-// Contrat de non-divergence de l'agent vendorisé.
+// Contrat de l'agent livré dans l'artefact ServerCOM.
 //
 // L'agent est livré DANS l'artefact ServerCOM (`mlc-agent/`) pour qu'un seul
-// dossier soit transféré et qu'un seul installateur suffise. La source de
-// vérité reste `MLC Centrale/mlc-agent` : ce contrat échoue dès que la copie
-// vendorisée s'en écarte, ce qui rend toute dérive visible avant transfert.
+// dossier soit transféré et qu'un seul installateur suffise. Depuis le
+// 2026-12-09, `ServerCOM/mlc-agent` est la SOURCE DE VÉRITÉ UNIQUE de l'agent :
+// c'est cet arbre que l'on modifie, jamais la copie héritée
+// `MLC Centrale/mlc-agent` (appelée à disparaître, décision administrateur en
+// attente). Tant que cette copie héritée existe, ce contrat exige qu'elle reste
+// identique : toute édition faite au mauvais endroit devient visible ici.
 
 const assert = require("node:assert/strict");
 const childProcess = require("node:child_process");
@@ -15,7 +18,8 @@ const test = require("node:test");
 
 const rootDir = path.resolve(__dirname, "..");
 const vendored = path.join(rootDir, "mlc-agent");
-const upstream = path.resolve(rootDir, "..", "MLC Centrale", "mlc-agent");
+// Copie héritée : contrôle de non-divergence seulement, pas une source.
+const legacyMirror = path.resolve(rootDir, "..", "MLC Centrale", "mlc-agent");
 
 // Contrats d'intégration Central, sans objet dans l'artefact ServerCOM.
 // `boot-identity.test.mjs` vérifie le magasin d'identité propre à ServerCOM et
@@ -66,27 +70,47 @@ test("l artefact vendorisé contient un manifeste pré-bundlé intègre", () => 
   });
 });
 
-test("la copie vendorisée ne diverge pas de la source de vérité MLC Centrale", (t) => {
-  if (!fs.existsSync(path.join(upstream, "src"))) {
-    t.skip("source amont absente (poste sans MLC Centrale) — contrôle de dérive non applicable");
+test("la copie héritée MLC Centrale/mlc-agent ne diverge pas de la source ServerCOM", (t) => {
+  if (!fs.existsSync(path.join(legacyMirror, "src"))) {
+    t.skip("copie héritée absente (supprimée ou poste sans MLC Centrale) — contrôle non applicable");
     return;
   }
 
   for (const directory of ["src", "helper", "deploy", "test"]) {
     const skip = (relative) => directory === "test" && EXCLUDED_TESTS.has(relative);
-    const upstreamFiles = listFiles(path.join(upstream, directory)).filter((relative) => !skip(relative));
     const vendoredFiles = listFiles(path.join(vendored, directory)).filter((relative) => !skip(relative));
-    assert.deepEqual(vendoredFiles, upstreamFiles, `liste de fichiers divergente dans ${directory}`);
-    for (const relative of upstreamFiles) {
-      const a = fs.readFileSync(path.join(upstream, directory, relative));
-      const b = fs.readFileSync(path.join(vendored, directory, relative));
-      assert.equal(b.equals(a), true, `contenu divergent : ${directory}/${relative}`);
+    const upstreamFiles = listFiles(path.join(legacyMirror, directory)).filter((relative) => !skip(relative));
+    assert.deepEqual(upstreamFiles, vendoredFiles, `liste de fichiers divergente dans ${directory}`);
+    for (const relative of vendoredFiles) {
+      const source = fs.readFileSync(path.join(vendored, directory, relative));
+      const mirror = fs.readFileSync(path.join(legacyMirror, directory, relative));
+      assert.equal(mirror.equals(source), true, `contenu divergent : ${directory}/${relative}`);
     }
   }
 
-  const upstreamPackage = require(path.join(upstream, "package.json"));
+  const upstreamPackage = require(path.join(legacyMirror, "package.json"));
   const vendoredPackage = require(path.join(vendored, "package.json"));
-  assert.deepEqual(vendoredPackage.dependencies, upstreamPackage.dependencies);
-  assert.deepEqual(vendoredPackage.engines, upstreamPackage.engines);
-  assert.equal(vendoredPackage.type, upstreamPackage.type);
+  assert.deepEqual(upstreamPackage.dependencies, vendoredPackage.dependencies);
+  assert.deepEqual(upstreamPackage.engines, vendoredPackage.engines);
+  assert.equal(upstreamPackage.type, vendoredPackage.type);
+});
+
+test("les consommateurs Central lisent l agent depuis ServerCOM/mlc-agent", (t) => {
+  const smoke = path.resolve(rootDir, "..", "MLC Centrale", "scripts", "smoke-https-agent-enrollment.mjs");
+  if (!fs.existsSync(smoke)) {
+    t.skip("smoke Central absent (poste sans MLC Centrale) — contrôle non applicable");
+    return;
+  }
+
+  const source = fs.readFileSync(smoke, "utf8");
+  assert.doesNotMatch(
+    source,
+    /from\s+'\.\.\/mlc-agent\//,
+    "le smoke Central importe encore la copie héritée MLC Centrale/mlc-agent",
+  );
+  assert.match(
+    source,
+    /from\s+'\.\.\/\.\.\/ServerCOM\/mlc-agent\/src\//,
+    "le smoke Central doit importer l agent depuis ServerCOM/mlc-agent (source de vérité)",
+  );
 });

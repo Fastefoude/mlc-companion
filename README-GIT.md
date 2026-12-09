@@ -21,8 +21,12 @@ Arbres versionnés :
 | `ServerCOM/mlc-agent/` | agent MLC — **source de vérité unique** de l'agent         |
 
 Hors dépôt (voir `.gitignore`) : `Obsidian_Vault/`, `ServerCOM_old/`,
-`companiondevmodule/`, les autres dossiers du workspace, tous les
-`node_modules/`, les caches et les secrets (`dev.env`, `MLC Centrale/...json`).
+`companiondevmodule/`, les autres dossiers du workspace, les `node_modules/`
+de développement, les caches et les secrets (`dev.env`, `MLC Centrale/...json`).
+
+Seule exception de dépendances : `ServerCOM/mlc-agent/node_modules/` est
+versionné (2,5 Mo, 5 paquets) parce qu'il fait partie de l'artefact transféré
+sur le Pi, où aucun `npm install` n'est possible.
 
 ## 2. Statut de `mlc-agent`
 

@@ -24,6 +24,19 @@ PostgreSQL est exécutée localement par Docker Compose. Le conteneur `mlc-centr
 
 L’application utilise le pilote `pg@8.16.3`. `npm start` lance le serveur HTTP local sur `127.0.0.1:8780` lorsque `MLC_DATABASE_URL`, `MLC_OPERATOR_CREDENTIALS_FILE` et `MLC_ARTIFACT_STORAGE_ROOT` sont définis hors dépôt. `MLC_ARTIFACT_STORAGE_ROOT` désigne exclusivement le répertoire local du stockage immuable SHA-256 ; il ne doit pas être un dépôt de code ni un chemin synchronisé à des secrets.
 
+## Emplacement de l'agent mlc-agent
+
+Depuis le 2026-12-09, `mlc-agent` vit dans l'artefact ServerCOM :
+**`ServerCOM/mlc-agent` est la source de vérité unique** (l'agent fait partie
+intégrante du fonctionnement du programme et il est installé par
+`ServerCOM/installateur/install-mlc-agent.sh`).
+
+La copie `MLC Centrale/mlc-agent` n'est plus la source : ne la modifier pas.
+Sa suppression attend l'accord explicite de l'administrateur. Tant qu'elle
+existe, `ServerCOM/test/mlc-agent-vendor-sync.test.js` vérifie qu'elle reste
+identique à `ServerCOM/mlc-agent`. Le smoke d'enrôlement de ce dépôt importe
+déjà l'agent depuis `ServerCOM/mlc-agent`.
+
 ## Authentification opérateur locale et audit
 
 Le fichier externe désigné par `MLC_OPERATOR_CREDENTIALS_FILE` contient uniquement l’identifiant et un hash `scrypt` salé ; aucun mot de passe en clair ne doit être placé dans le dépôt, le vault ou une variable de commande conservée. L’initialisation lit le mot de passe depuis `stdin` :

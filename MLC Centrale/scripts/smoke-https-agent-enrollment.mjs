@@ -18,8 +18,8 @@ import { Client } from 'pg'
 import { createApplication } from '../src/application.mjs'
 import { createDeviceRepository } from '../src/device-repository.mjs'
 import { loadMigrations, runMigrations } from '../src/migration-runner.mjs'
-import { createEnrollmentClient } from '../mlc-agent/src/enrollment-client.mjs'
-import { persistEnrolledIdentity } from '../mlc-agent/src/identity-store.mjs'
+import { createEnrollmentClient } from '../../ServerCOM/mlc-agent/src/enrollment-client.mjs'
+import { persistEnrolledIdentity } from '../../ServerCOM/mlc-agent/src/identity-store.mjs'
 
 const ED25519 = Object.freeze({ name: 'Ed25519' })
 const DAY = 24 * 60 * 60 * 1_000

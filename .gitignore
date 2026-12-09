@@ -17,10 +17,10 @@
 !/ServerCOM/
 
 # Dépendances installables (régénérées par `npm ci`).
-# Les dépendances pré-bundlées de l'agent ne sont pas concernées : elles sont
-# décrites par ServerCOM/mlc-agent/prebundle-manifest.sha256 et reconstruites
-# par `npm ci --omit=dev` dans ServerCOM/mlc-agent.
+# Exception volontaire : les dépendances pré-bundlées de l'agent font partie de
+# l'artefact ServerCOM (aucun npm sur le Pi) et sont donc versionnées.
 node_modules/
+!/ServerCOM/mlc-agent/node_modules/
 
 # Secrets et configuration locale — jamais versionnés.
 # Ligne ci-dessous : magasin de credentials opérateur local de MLC Centrale.
