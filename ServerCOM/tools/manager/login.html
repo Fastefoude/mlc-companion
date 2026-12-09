@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MLC Companion — Connexion</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0d1524; color: #edf4ff; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; }
+    main { width: min(360px, calc(100vw - 32px)); padding: 28px; border: 1px solid #2c456b; border-radius: 14px; background: #131f33; box-shadow: 0 20px 48px #0008; }
+    h1 { margin: 0 0 8px; font-size: 1.35rem; }
+    p { margin: 0 0 24px; color: #b6c7df; }
+    label { display: grid; gap: 7px; margin: 14px 0; font-size: .9rem; }
+    input, button { box-sizing: border-box; width: 100%; border-radius: 8px; font: inherit; }
+    input { padding: 11px; border: 1px solid #45648f; background: #0b1321; color: inherit; }
+    button { margin-top: 10px; padding: 11px; border: 0; background: #2f8cff; color: #fff; cursor: pointer; font-weight: 650; }
+    button:disabled { opacity: .65; cursor: wait; }
+    #error { min-height: 1.25em; margin: 12px 0 0; color: #ff9a9a; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>MLC Companion</h1>
+    <p>Connexion au centre de contrôle.</p>
+    <form id="login-form">
+      <label>Identifiant <input name="username" autocomplete="username" required></label>
+      <label>Mot de passe <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Se connecter</button>
+      <p id="error" role="alert"></p>
+    </form>
+  </main>
+  <script>
+    const form = document.querySelector("#login-form");
+    const error = document.querySelector("#error");
+    const button = form.querySelector("button");
+    const returnTo = new URLSearchParams(location.search).get("returnTo");
+    const destination = returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/";
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      error.textContent = "";
+      button.disabled = true;
+      try {
+        const response = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body?.error?.message || "Connexion refusée");
+        location.assign(destination);
+      } catch (requestError) {
+        error.textContent = requestError.message;
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

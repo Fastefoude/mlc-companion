@@ -1,0 +1,53 @@
+[Unit]
+Description=MLC Companion agent (mlc-agent)
+Documentation=https://github.com/MLC-Companion/mlc-agent
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=mlc-agent
+Group=mlc-agent
+ExecStart=/usr/bin/node /usr/local/lib/mlc-agent/src/main.mjs
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+KillMode=mixed
+
+# --- Durcissement ---
+# Le compte de service ne doit JAMAIS pouvoir élever ses privilèges : le seul
+# chemin root est la règle sudoers dédiée /etc/sudoers.d/mlc-agent.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# V8 exige des pages exécutables : MemoryDenyWriteExecute casserait Node.
+MemoryDenyWriteExecute=no
+
+# Seul chemin inscriptible : l'état runtime de l'agent.
+ReadWritePaths=/var/lib/mlc-agent
+
+# Bornes de ressources : un agent qui s'emballe ne doit pas saturer le Pi.
+MemoryMax=384M
+TasksMax=64
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

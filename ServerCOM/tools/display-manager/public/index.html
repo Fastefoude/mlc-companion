@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Display Manager</title>
+    <link rel="stylesheet" href="display-manager.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="page-header">
+        <div>
+          <div class="eyebrow">MLC Companion</div>
+          <h1>Display Manager</h1>
+          <p class="subtitle">Rotation écran et veille du kiosk</p>
+        </div>
+        <div class="badge badge-blue">Tool local</div>
+      </header>
+
+      <section class="system-banner" aria-labelledby="displaySummaryTitle">
+        <div class="system-banner-copy">
+          <span class="system-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" role="img">
+              <path d="M4 6h16v10H4z" />
+              <path d="M8 20h8M12 16v4" />
+              <path d="M7 9h10" />
+            </svg>
+          </span>
+          <div>
+            <h2 id="displaySummaryTitle">Réglages kiosk</h2>
+            <p>Lecture et écriture bornée de la rotation écran et de la veille `labwc` / `swayidle`.</p>
+          </div>
+        </div>
+        <span class="banner-meta">Display Manager · port 3140</span>
+      </section>
+
+      <section class="dashboard-grid" aria-label="État et réglages display">
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>État courant</h2>
+              <p>Configuration lue depuis l’autostart du kiosk</p>
+            </div>
+            <span class="panel-meta">Lecture locale</span>
+          </div>
+
+          <div id="statusMsg" class="message message--muted"></div>
+
+          <dl class="status-grid">
+            <div class="status-card">
+              <dt>Sortie</dt>
+              <dd id="outputName">...</dd>
+            </div>
+            <div class="status-card">
+              <dt>Rotation</dt>
+              <dd id="currentRotation">...</dd>
+            </div>
+            <div class="status-card">
+              <dt>Veille</dt>
+              <dd id="currentSleep">...</dd>
+            </div>
+          </dl>
+
+          <div class="info-list">
+            <div class="info-item">
+              <strong>Comportement MVP</strong>
+              <span>Les réglages sont persistés immédiatement. La rotation met aussi à jour la calibration tactile Goodix validée pour labwc, puis peut nécessiter une relance contrôlée du kiosk.</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Modifier</h2>
+              <p>Appliquer une nouvelle rotation ou une nouvelle durée de veille</p>
+            </div>
+            <span class="panel-meta">Écriture bornée</span>
+          </div>
+
+          <form id="displayForm">
+            <div class="form-grid">
+              <div class="field">
+                <label for="rotationInput">Rotation</label>
+                <select id="rotationInput">
+                  <option value="0">0°</option>
+                  <option value="90">90°</option>
+                  <option value="180">180°</option>
+                  <option value="270">270°</option>
+                </select>
+                <div class="field-hint">Met à jour la ligne `wlr-randr --transform ...` et la rotation réappliquée au réveil.</div>
+              </div>
+
+              <div class="field">
+                <label for="sleepInput">Mise en veille</label>
+                <select id="sleepInput">
+                  <option value="off">Désactivée</option>
+                  <option value="1">1 minute</option>
+                  <option value="5">5 minutes</option>
+                  <option value="10">10 minutes</option>
+                  <option value="15">15 minutes</option>
+                </select>
+                <div class="field-hint">Contrôle le bloc `swayidle` qui coupe et rallume l’écran sur la sortie active.</div>
+              </div>
+            </div>
+
+            <div class="actions">
+              <button class="action-btn action-btn--primary" id="saveRotationBtn" type="button">Appliquer rotation</button>
+              <button class="action-btn" id="saveSleepBtn" type="button">Appliquer veille</button>
+            </div>
+          </form>
+
+          <div id="actionMsg" class="message"></div>
+        </article>
+      </section>
+    </main>
+    <script src="display-manager.js"></script>
+  </body>
+</html>

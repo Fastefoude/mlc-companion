@@ -1,0 +1,42 @@
+# Dépôt « Projet MLC Companion »
+#
+# Périmètre volontairement limité aux deux arbres du programme :
+#   - MLC Centrale/   (cœur Central PostgreSQL/mTLS)
+#   - ServerCOM/      (runtime local + artefact de déploiement, agent inclus)
+#
+# Tout le reste du dossier de travail (vault Obsidian, anciennes versions
+# ServerCOM_old, modules tiers, outillage Hermes) reste HORS dépôt :
+# arbitrage administrateur du 2026-12-09 (chantier 1). Pour élargir le
+# périmètre, modifier les règles ci-dessous, pas les commandes git.
+
+/*
+!/.gitignore
+!/.gitattributes
+!/README-GIT.md
+!/MLC Centrale/
+!/ServerCOM/
+
+# Dépendances installables (régénérées par `npm ci`).
+# Les dépendances pré-bundlées de l'agent ne sont pas concernées : elles sont
+# décrites par ServerCOM/mlc-agent/prebundle-manifest.sha256 et reconstruites
+# par `npm ci --omit=dev` dans ServerCOM/mlc-agent.
+node_modules/
+
+# Secrets et configuration locale — jamais versionnés.
+# Ligne ci-dessous : magasin de credentials opérateur local de MLC Centrale.
+/MLC Centrale/...json
+dev.env
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Caches, journaux et temporaires
+.hermes/
+*.log
+npm-debug.log*
+.cache/
+*.tmp
+.DS_Store
+Thumbs.db

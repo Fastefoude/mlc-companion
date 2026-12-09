@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Configuration mlc-agent</title>
+    <link rel="stylesheet" href="mlc-agent-manager.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="page-header">
+        <div>
+          <div class="eyebrow">MLC Companion</div>
+          <h1>Configuration mlc-agent</h1>
+          <p class="subtitle">Projection et configuration d’administration non secrètes</p>
+        </div>
+        <span id="statusBadge" class="badge badge-muted" aria-live="polite">Chargement</span>
+      </header>
+
+      <section class="banner" aria-labelledby="summaryTitle">
+        <div>
+          <h2 id="summaryTitle">Confirmation requise</h2>
+          <p>Seuls l’état d’activation et l’URL HTTPS centrale peuvent être enregistrés. L’agent ne sera ni validé, ni appliqué, ni redémarré.</p>
+        </div>
+        <button id="refreshButton" class="refresh-button" type="button">Actualiser</button>
+      </section>
+
+      <section class="grid" aria-label="Configuration mlc-agent">
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Configuration</h2>
+              <p>La révision affichée protège l’enregistrement contre une modification concurrente.</p>
+            </div>
+          </div>
+          <dl class="data-list">
+            <div class="data-row"><dt>Agent activé</dt><dd id="enabledValue">—</dd></div>
+            <div class="data-row"><dt>URL centrale</dt><dd id="centralUrlValue">—</dd></div>
+            <div class="data-row"><dt>Identifiant public</dt><dd id="deviceIdValue">—</dd></div>
+          </dl>
+
+          <form id="configurationForm" class="configuration-form">
+            <label class="field checkbox-field" for="enabledInput">
+              <input id="enabledInput" type="checkbox" />
+              <span>Agent activé</span>
+            </label>
+            <label class="field" for="centralUrlInput">
+              <span>URL centrale HTTPS</span>
+              <input id="centralUrlInput" type="url" inputmode="url" autocomplete="url" required maxlength="2048" placeholder="https://mlc-central.example.invalid" />
+            </label>
+            <button id="saveButton" class="save-button" type="submit" disabled>Enregistrer la configuration</button>
+          </form>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Révision</h2>
+              <p>Empreinte de la projection relue.</p>
+            </div>
+          </div>
+          <code id="revisionValue" class="revision">—</code>
+          <p class="hint">Une confirmation locale est demandée avant tout enregistrement.</p>
+        </article>
+      </section>
+
+      <section class="panel enrollment-panel" aria-labelledby="enrollmentTitle">
+        <div class="panel-head">
+          <div>
+            <h2 id="enrollmentTitle">Enrôlement</h2>
+            <p>Collez le code fourni par MLC Centrale (Appareil → Créer une invitation → Copier le code d’enrôlement).</p>
+          </div>
+        </div>
+        <form id="enrollmentForm" class="configuration-form">
+          <label class="field" for="enrollmentHostInput">
+            <span>Adresse IP du Central</span>
+            <input id="enrollmentHostInput" type="text" name="host" inputmode="decimal" autocomplete="off" required maxlength="253" placeholder="192.168.1.50" />
+          </label>
+          <label class="field" for="enrollmentPortInput">
+            <span>Port</span>
+            <input id="enrollmentPortInput" type="number" name="port" min="1" max="65535" step="1" required value="8780" />
+          </label>
+          <label class="field" for="enrollmentCodeInput">
+            <span>Code d’enrôlement</span>
+            <textarea id="enrollmentCodeInput" name="code" rows="3" required maxlength="8192" spellcheck="false" autocomplete="off" placeholder="mlc1.…"></textarea>
+          </label>
+          <button id="enrollmentButton" class="save-button" type="submit">Installer l’invitation et activer l’agent</button>
+        </form>
+        <p class="hint">L’adresse est saisie sous forme d’IP + port : le Central est joint en <code>https://IP:port</code>, ancré par la CA contenue dans le code. L’invitation est écrite dans <code>/var/lib/mlc-agent/bootstrap.json</code> (<code>0600</code>, compte <code>mlc-agent</code>) et l’agent est activé. Aucun jeton n’est conservé ni réaffiché. L’enrôlement démarre au prochain démarrage de l’agent : <code>sudo systemctl restart mlc-agent.service</code>.</p>
+        <p id="enrollmentMessage" class="message" role="status" aria-live="polite"></p>
+      </section>
+
+      <p id="message" class="message" role="status" aria-live="polite"></p>
+    </main>
+    <script src="mlc-agent-manager.js"></script>
+  </body>
+</html>

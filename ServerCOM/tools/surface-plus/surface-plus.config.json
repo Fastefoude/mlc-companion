@@ -1,0 +1,104 @@
+{
+  "host": "127.0.0.1",
+  "sat_port": 16622,
+  "port": "16622",
+  "pico_port": "16622",
+  "device_id": "pico2",
+  "product_name": "PTZ Controle RGB",
+  "serial": "ptz_controle_RGB",
+  "mapping": {
+    "ENC1:RIGHT": {
+      "type": "rotate",
+      "key": 0,
+      "direction": 1
+    },
+    "ENC1:SW_DOWN": {
+      "type": "press",
+      "key": 0,
+      "pressed": true
+    },
+    "ENC1:SW_UP": {
+      "type": "press",
+      "key": 0,
+      "pressed": false
+    },
+    "ENC2:RIGHT": {
+      "type": "rotate",
+      "key": 2,
+      "direction": 1
+    },
+    "ENC2:LEFT": {
+      "type": "rotate",
+      "key": 2,
+      "direction": -1
+    },
+    "ENC2:SW_DOWN": {
+      "type": "press",
+      "key": 2,
+      "pressed": true
+    },
+    "ENC2:SW_UP": {
+      "type": "press",
+      "key": 2,
+      "pressed": false
+    },
+    "JOY:UP": {
+      "type": "hold",
+      "key": 1
+    },
+    "JOY:LEFT": {
+      "type": "hold",
+      "key": 3
+    },
+    "JOY:RIGHT": {
+      "type": "hold",
+      "key": 5
+    },
+    "JOY:DOWN": {
+      "type": "hold",
+      "key": 7
+    },
+    "JOY:SW_DOWN": {
+      "type": "press",
+      "key": 4,
+      "pressed": true
+    },
+    "JOY:SW_UP": {
+      "type": "press",
+      "key": 4,
+      "pressed": false
+    },
+    "BTN_RGB1:DOWN": {
+      "key": 6,
+      "type": "press",
+      "pressed": true
+    },
+    "BTN_RGB1:UP": {
+      "key": 6,
+      "type": "press",
+      "pressed": false
+    },
+    "BTN_RGB2:DOWN": {
+      "key": 8,
+      "type": "press",
+      "pressed": true
+    },
+    "BTN_RGB2:UP": {
+      "key": 8,
+      "type": "press",
+      "pressed": false
+    },
+    "ENC1:LEFT": {
+      "key": 0,
+      "type": "rotate",
+      "direction": -1
+    }
+  },
+  "cfg": {
+    "GRID": "3x3",
+    "KEYS_TOTAL": "9",
+    "KEYS_PER_ROW": "3",
+    "DEVICE_ID": "pico2",
+    "PRODUCT_NAME": "Pico2 Control Surface"
+  }
+}

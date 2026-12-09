@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=no"
+    />
+    <title>Control Panel</title>
+    <style>
+      /* ====== FONT: Inter (offline) ====== */
+      @font-face {
+        font-family: "Inter";
+        src: url("/fonts/Inter-Regular.ttf") format("truetype");
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Inter";
+        src: url("/fonts/Inter-Medium.ttf") format("truetype");
+        font-weight: 500;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Inter";
+        src: url("/fonts/Inter-SemiBold.ttf") format("truetype");
+        font-weight: 600;
+        font-style: normal;
+        font-display: swap;
+      }
+
+      /* ====== GLOBAL ====== */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont,
+          sans-serif;
+        user-select: none;
+        cursor: none !important;
+      }
+
+      #pageContainer {
+        width: 100%;
+        height: 100%;
+        position: relative;
+        overflow: hidden;
+        background: #20252b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      /* ====== PAGE + FADE ====== */
+      #pageInner {
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: top left;
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+
+        opacity: 1;
+        transition: opacity 490ms cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      #pageInner.fade-out {
+        opacity: 0;
+      }
+
+      /* Bloque les taps/clics pendant le fade */
+      #pageInner.fade-out .control-button {
+        pointer-events: none;
+      }
+
+      /* ====== BUTTONS ====== */
+      .control-button {
+        position: absolute;
+        border: none;
+        border-radius: 16px;
+        cursor: pointer;
+
+        font-size: 20px;
+        font-weight: 600; /* Inter-Medium */
+        letter-spacing: 0.4px;
+        font-family: inherit;
+
+        color: #ffffff;
+        background: #444;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
+
+        transition: transform 0.1s, box-shadow 0.1s, background 0.1s;
+        padding: 0 10px;
+
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .control-button strong {
+        font-weight: 600; /* Inter-SemiBold */
+      }
+
+      .control-button:active {
+        transform: translateY(2px);
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7);
+      }
+      /* Bouton invisible: jamais d'ombre (même au clic) */
+      .control-button.invisible-mode {
+        box-shadow: none !important;
+      }
+      .control-button.invisible-mode:active {
+        box-shadow: none !important;
+      }
+
+      /* ====== LABELS ====== */
+      .label-elem {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        padding: 0;
+        border-radius: 16px;
+
+        font-weight: 600; /* Inter-SemiBold (cohérent avec les fonts chargées) */
+        font-size: 20px;
+        letter-spacing: 0.3px;
+
+        color: #ffffff;
+
+        background: transparent;
+        pointer-events: none;
+        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      }
+
+      .label-elem.with-bg {
+        background: rgba(0, 0, 0, 0.35);
+        backdrop-filter: blur(6px);
+      }
+
+      /* ====== LOGOS ====== */
+      .logo-elem {
+        position: absolute;
+        background-size: contain;
+        background-position: center;
+        background-repeat: no-repeat;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="pageContainer">
+      <div id="pageInner"></div>
+    </div>
+
+    <script src="/companionGraphics.js"></script>
+    <script>
+      let ws = null;
+
+      try {
+        const WS_PROTO = location.protocol === "https:" ? "wss" : "ws";
+        ws = new WebSocket(`${WS_PROTO}://${location.host}/ws`);
+      } catch (e) {
+        console.warn("WebSocket non disponible :", e);
+      }
+
+      const pageContainer = document.getElementById("pageContainer");
+      const pageInner = document.getElementById("pageInner");
+
+      function clamp01(v, fallback = 1) {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return fallback;
+        return Math.max(0, Math.min(1, n));
+      }
+
+      function hexToRgba(hex, alpha) {
+        if (typeof hex !== "string") return `rgba(0,0,0,${clamp01(alpha, 1)})`;
+        const h = hex.replace("#", "").trim();
+        if (h.length !== 6) return `rgba(0,0,0,${clamp01(alpha, 1)})`;
+        const r = parseInt(h.slice(0, 2), 16);
+        const g = parseInt(h.slice(2, 4), 16);
+        const b = parseInt(h.slice(4, 6), 16);
+        return `rgba(${r},${g},${b},${clamp01(alpha, 1)})`;
+      }
+      function applyElementBorder(dom, st, type) {
+        // uniquement bouton + label
+        if (type !== "button" && type !== "label") {
+          dom.style.border = "none";
+          return;
+        }
+
+        const enabled = !!st.borderEnabled;
+        const w = Math.max(0, parseInt(st.borderWidth, 10) || 0);
+        const c =
+          typeof st.borderColor === "string" && st.borderColor.startsWith("#")
+            ? st.borderColor
+            : "#ffffff";
+
+        dom.style.border = enabled && w > 0 ? `${w}px solid ${c}` : "none";
+      }
+
+      let projectData = null;
+      let currentPageId = null;
+      let buttonsByKey = {};
+      let satelliteConnected = false;
+      const graphicsFallbackTimers = {};
+
+      // Cache des états
+      const statesByKey = {};
+
+      // --- WebSocket ---
+      if (ws) {
+        ws.onopen = () => {};
+        ws.onclose = () => setSatelliteConnected(false);
+        ws.onerror = () => setSatelliteConnected(false);
+
+        ws.onmessage = (event) => {
+          let data;
+          try {
+            data = JSON.parse(event.data);
+          } catch {
+            return;
+          }
+
+          if (data.type === "state") {
+            statesByKey[data.key] = {
+              color: data.color,
+              textColor: data.textColor,
+              textBase64: data.textBase64,
+              pressed: data.pressed === true,
+              bitmapDataUrl: data.bitmapDataUrl || null,
+              bitmapFormat: data.bitmapFormat || null,
+              bitmapFresh: data.bitmapFresh === true,
+            };
+            applyStateToButton(data.key);
+          }
+
+          if (data.type === "sat-status") {
+            setSatelliteConnected(data.connected === true);
+          }
+
+          if (data.type === "project-reloaded") {
+            for (const state of Object.values(statesByKey)) {
+              state.bitmapFresh = false;
+            }
+            loadProjectAndRender();
+          }
+
+          if (data.type === "sync-navigate") {
+            if (data.pageId && data.pageId !== currentPageId)
+              showPage(data.pageId);
+          }
+        };
+      }
+
+      // --- Pages ---
+      function getAllPages(project) {
+        const pages = [];
+        if (project.page) pages.push(project.page);
+        if (Array.isArray(project.pages)) pages.push(...project.pages);
+        return pages;
+      }
+
+      function findPage(project, pageId) {
+        const pages = getAllPages(project);
+        if (!pages.length) return null;
+        if (pageId) {
+          const found = pages.find((p) => p.id === pageId);
+          if (found) return found;
+        }
+        return pages[0];
+      }
+
+      let isTransitioning = false;
+
+      function showPage(pageId) {
+        if (!projectData) return;
+        if (isTransitioning) return; // ignore double appui humain
+
+        const page = findPage(projectData, pageId);
+        if (!page) return;
+
+        const render = () => {
+          currentPageId = page.id;
+
+          pageInner.style.backgroundColor = page.backgroundColor || "#20252b";
+          // --- CADRE DE PAGE (frame) ---
+          if (page.frameEnabled) {
+            const w = Math.max(0, Number(page.frameWidth) || 0);
+            const c =
+              typeof page.frameColor === "string" &&
+              page.frameColor.startsWith("#")
+                ? page.frameColor
+                : "#ffffff";
+            const r = Math.max(0, Number(page.frameRadius) || 0);
+
+            pageInner.style.boxShadow = `inset 0 0 0 ${w}px ${c}`;
+            pageInner.style.borderRadius = `${r}px`;
+            pageInner.style.overflow = "hidden";
+          } else {
+            pageInner.style.boxShadow = "";
+            pageInner.style.borderRadius = "";
+            pageInner.style.overflow = "";
+          }
+
+          pageInner.style.backgroundImage =
+            page.backgroundImage && page.backgroundImage.trim() !== ""
+              ? `url("${page.backgroundImage}")`
+              : "none";
+
+          pageInner.innerHTML = "";
+          for (const timer of Object.values(graphicsFallbackTimers)) {
+            clearTimeout(timer);
+          }
+          for (const key of Object.keys(graphicsFallbackTimers)) {
+            delete graphicsFallbackTimers[key];
+          }
+          buttonsByKey = {};
+
+          renderPage(page);
+          applyAllStatesToButtons();
+        };
+
+        // première page : pas de fade
+        if (currentPageId === null) {
+          render();
+          return;
+        }
+
+        isTransitioning = true;
+
+        // fade out
+        pageInner.classList.add("fade-out");
+
+        setTimeout(() => {
+          render();
+
+          // fade in
+          pageInner.classList.remove("fade-out");
+
+          setTimeout(() => {
+            isTransitioning = false;
+          }, 500);
+        }, 500);
+      }
+
+      function loadProjectAndRender() {
+        fetch("/project.json")
+          .then((r) => r.json())
+          .then((p) => {
+            projectData = p;
+            const startId = p.currentPageId || p.pages?.[0]?.id;
+            showPage(startId);
+          });
+      }
+
+      loadProjectAndRender();
+
+      function renderPage(page) {
+        const baseWidth = page.baseWidth || 1920;
+        const baseHeight = page.baseHeight || 1080;
+
+        function resize() {
+          // Aucun scale : rendu exact 1:1 en px
+          pageInner.style.width = baseWidth + "px";
+          pageInner.style.height = baseHeight + "px";
+          pageInner.style.transform = "none";
+        }
+
+        window.addEventListener("resize", resize);
+        resize();
+
+        for (const el of page.elements || []) {
+          try {
+            if (el.type === "button") createButton(el);
+            if (el.type === "label") createLabel(el);
+            if (el.type === "logo") createLogo(el);
+          } catch (err) {
+            console.error("Erreur rendu élément", el, err);
+          }
+        }
+      }
+
+      // --- Création éléments ---
+      function createButton(el) {
+        const btn = document.createElement("button");
+        btn.className = "control-button";
+        const graphicsEnabled = el.companionViewport?.enabled === true;
+
+        const fallbackContent = document.createElement("span");
+        fallbackContent.className = "local-fallback";
+        fallbackContent.textContent = el.label || "";
+        btn.appendChild(fallbackContent);
+
+        if (graphicsEnabled) {
+          const image = document.createElement("img");
+          image.alt = "";
+          image.draggable = false;
+          image.hidden = true;
+          image.style.position = "absolute";
+          image.style.inset = "0";
+          image.style.width = "100%";
+          image.style.height = "100%";
+          image.style.objectFit = "contain";
+          image.style.pointerEvents = "none";
+
+          const indicator = document.createElement("span");
+          indicator.textContent = "Companion hors ligne";
+          indicator.style.position = "absolute";
+          indicator.style.right = "6px";
+          indicator.style.bottom = "6px";
+          indicator.style.padding = "2px 5px";
+          indicator.style.borderRadius = "999px";
+          indicator.style.background = "rgba(0,0,0,0.72)";
+          indicator.style.color = "#ffffff";
+          indicator.style.fontSize = "10px";
+          indicator.style.pointerEvents = "none";
+
+          let graphicsState = CompanionGraphics.createGraphicsState();
+          if (satelliteConnected) {
+            graphicsState = CompanionGraphics.reduceGraphicsState(graphicsState, {
+              type: "connected",
+            });
+          }
+          btn._companionGraphics = {
+            state: graphicsState,
+            image,
+            fallbackContent,
+            indicator,
+          };
+          btn.appendChild(image);
+          btn.appendChild(indicator);
+        }
+
+        btn.style.left = (el.x || 0) + "px";
+        btn.style.top = (el.y || 0) + "px";
+        btn.style.width = (el.width || 200) + "px";
+        btn.style.height = (el.height || 100) + "px";
+
+        const st = el.style || {};
+        const invisibleMode = st.invisible === true;
+
+        // tag pour applyState + CSS
+        btn.dataset.invisibleMode = invisibleMode ? "1" : "0";
+        btn.classList.toggle("invisible-mode", invisibleMode);
+
+        const bgHex = (st.bgColor || "#444444").toLowerCase();
+        const bgOpacity = clamp01(st.bgOpacity, 1);
+
+        // Fond initial (avant Companion)
+        if (invisibleMode && bgHex === "#ffffff") {
+          btn.style.background = "transparent"; // blanc = invisible
+        } else {
+          btn.style.background = bgHex.startsWith("#")
+            ? hexToRgba(bgHex, bgOpacity)
+            : "#444";
+        }
+
+        if (st.textColor) btn.style.color = st.textColor;
+        if (st.radius !== undefined) btn.style.borderRadius = st.radius + "px";
+        if (st.fontSize) btn.style.fontSize = st.fontSize + "px";
+
+        applyElementBorder(btn, st, "button");
+
+        const keyIndex = el.satKey ?? 0;
+        buttonsByKey[keyIndex] = btn;
+
+        // press / release
+        const press = () => {
+          if (
+            btn._companionGraphics &&
+            !btn._companionGraphics.state.interactive
+          ) {
+            return;
+          }
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "press", key: keyIndex }));
+          }
+        };
+
+        const release = () => {
+          if (
+            btn._companionGraphics &&
+            !btn._companionGraphics.state.interactive
+          ) {
+            return;
+          }
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "release", key: keyIndex }));
+          }
+        };
+
+        // souris
+        btn.addEventListener("mousedown", press);
+        btn.addEventListener("mouseup", release);
+        btn.addEventListener("mouseleave", release);
+
+        // navigation
+        const navigate = () => {
+          if (el.navEnabled && el.navTargetPageId) {
+            showPage(el.navTargetPageId);
+          }
+        };
+
+        // tactile
+        btn.addEventListener(
+          "touchstart",
+          (e) => {
+            e.preventDefault();
+            press();
+          },
+          { passive: false }
+        );
+
+        btn.addEventListener(
+          "touchend",
+          (e) => {
+            e.preventDefault();
+            release();
+            navigate();
+          },
+          { passive: false }
+        );
+
+        btn.addEventListener(
+          "touchcancel",
+          (e) => {
+            e.preventDefault();
+            release();
+          },
+          { passive: false }
+        );
+
+        // fallback click (desktop)
+        btn.addEventListener("click", navigate);
+
+        pageInner.appendChild(btn);
+      }
+
+      function createLabel(el) {
+        const d = document.createElement("div");
+        d.className = "label-elem";
+        d.textContent = el.label || "";
+
+        // --- Style label depuis l'éditeur (avec opacité) ---
+        const st = el.style || {};
+
+        const bg = st.bgColor;
+        const a = clamp01(st.bgOpacity, 0); // ton éditeur met parfois 0 au départ
+
+        if (bg && bg !== "transparent" && bg.startsWith("#")) {
+          // Fond avec alpha
+          d.style.background = hexToRgba(bg, a);
+        } else if (el.background === true || el.alphaBg === true) {
+          // fallback historique
+          d.classList.add("with-bg");
+        }
+
+        if (st.radius !== undefined) d.style.borderRadius = st.radius + "px";
+        if (st.textColor) d.style.color = st.textColor;
+        if (st.fontSize) d.style.fontSize = st.fontSize + "px";
+
+        d.style.left = (el.x || 0) + "px";
+        d.style.top = (el.y || 0) + "px";
+        d.style.width = (el.width || 200) + "px";
+        d.style.height = (el.height || 60) + "px";
+
+        applyElementBorder(d, st, "label");
+        pageInner.appendChild(d);
+
+      }
+
+      function createLogo(el) {
+        const d = document.createElement("div");
+        d.className = "logo-elem";
+
+        d.style.left = (el.x || 0) + "px";
+        d.style.top = (el.y || 0) + "px";
+        d.style.width = (el.width || 150) + "px";
+        d.style.height = (el.height || 80) + "px";
+
+        if (el.imageSrc) d.style.backgroundImage = `url("${el.imageSrc}")`;
+
+        const st = el.style || {};
+        d.style.opacity = String(clamp01(st.bgOpacity, 1));
+
+        pageInner.appendChild(d);
+      }
+
+      // --- Application des états ---
+      function renderCompanionGraphics(btn) {
+        const graphics = btn?._companionGraphics;
+        if (!graphics) return;
+
+        const current = graphics.state;
+        if (
+          current.bitmapDataUrl &&
+          graphics.image.src !== current.bitmapDataUrl
+        ) {
+          graphics.image.src = current.bitmapDataUrl;
+        }
+        graphics.image.hidden = !current.showBitmap;
+        graphics.fallbackContent.hidden = !current.showFallback;
+        graphics.indicator.hidden = current.interactive;
+        graphics.indicator.textContent = current.connected
+          ? "Synchronisation Companion…"
+          : "Companion hors ligne";
+        btn.style.pointerEvents = current.interactive ? "" : "none";
+      }
+
+      function setSatelliteConnected(connected) {
+        satelliteConnected = connected;
+        for (const [key, btn] of Object.entries(buttonsByKey)) {
+          const graphics = btn?._companionGraphics;
+          if (!graphics) continue;
+
+          if (graphicsFallbackTimers[key]) {
+            clearTimeout(graphicsFallbackTimers[key]);
+            delete graphicsFallbackTimers[key];
+          }
+
+          graphics.state = CompanionGraphics.reduceGraphicsState(graphics.state, {
+            type: connected ? "connected" : "disconnected",
+          });
+          renderCompanionGraphics(btn);
+
+          if (!connected) {
+            graphicsFallbackTimers[key] = setTimeout(() => {
+              graphics.state = CompanionGraphics.reduceGraphicsState(
+                graphics.state,
+                { type: "fallback-timeout" }
+              );
+              renderCompanionGraphics(btn);
+              delete graphicsFallbackTimers[key];
+            }, 5000);
+          }
+        }
+      }
+
+      function applyStateToButton(keyIndex) {
+        const state = statesByKey[keyIndex];
+        const btn = buttonsByKey[keyIndex];
+        if (!state || !btn) return;
+
+        const invisibleMode = btn.dataset.invisibleMode === "1";
+
+        if (state.color) {
+          const c = String(state.color).trim().toLowerCase();
+
+          // Règle demandée:
+          // - si invisible-mode ET Companion envoie blanc => transparent
+          // - sinon => couleur normale
+          if (invisibleMode && (c === "#ffffff" || c === "#fff")) {
+            btn.style.background = "transparent";
+          } else {
+            btn.style.background = c;
+          }
+        }
+
+        if (state.textColor) btn.style.color = state.textColor;
+
+        if (state.textBase64) {
+          const fallback =
+            btn._companionGraphics?.fallbackContent ||
+            btn.querySelector(".local-fallback");
+          if (fallback) {
+            try {
+              fallback.textContent = atob(state.textBase64);
+            } catch {
+              fallback.textContent = state.textBase64;
+            }
+          }
+        }
+
+        const graphics = btn._companionGraphics;
+        if (graphics && state.bitmapFresh && state.bitmapDataUrl) {
+          graphics.state = CompanionGraphics.reduceGraphicsState(graphics.state, {
+            type: "bitmap",
+            dataUrl: state.bitmapDataUrl,
+          });
+        }
+        renderCompanionGraphics(btn);
+      }
+
+      function applyAllStatesToButtons() {
+        for (const k in statesByKey) applyStateToButton(Number(k));
+      }
+    </script>
+  </body>
+</html>
+

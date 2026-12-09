@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Modules Companion — MLC Companion</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #080d17;
+        --surface: #101827;
+        --surface-2: #151f31;
+        --border: #253249;
+        --text: #f2f5f9;
+        --muted: #93a1b5;
+        --blue: #58a6ff;
+        --green: #3ddc97;
+        --orange: #ffb454;
+        --red: #ff6b79;
+        --grey: #7e8b9e;
+      }
+
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at 10% -10%, rgba(88,166,255,.15), transparent 32rem), var(--bg);
+        color: var(--text);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      button { font: inherit; }
+      main { width: min(1160px, calc(100% - 32px)); margin: 0 auto; padding: 30px 0 48px; }
+      header, .section-head, .banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      header { align-items: flex-start; margin-bottom: 22px; }
+      h1, h2, p { margin: 0; }
+      h1 { font-size: clamp(25px, 4vw, 34px); letter-spacing: -.035em; }
+      h2 { font-size: 18px; letter-spacing: -.015em; }
+      .subtitle, .muted { color: var(--muted); }
+      .subtitle { margin-top: 5px; font-size: 14px; }
+      button {
+        min-height: 40px; padding: 9px 13px; border: 1px solid var(--border); border-radius: 10px;
+        background: var(--surface-2); color: var(--text); font-weight: 750; cursor: pointer;
+      }
+      button:hover { border-color: var(--blue); }
+      button:disabled { opacity: .48; cursor: not-allowed; }
+      button:focus-visible { outline: 3px solid rgba(88,166,255,.35); outline-offset: 2px; }
+      .banner {
+        padding: 14px 16px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 12px;
+        background: rgba(16,24,39,.88);
+      }
+      .banner.error { border-color: rgba(255,107,121,.6); }
+      .banner.success { border-color: rgba(61,220,151,.38); }
+      .banner-title { font-weight: 800; }
+      .banner-detail { margin-top: 3px; color: var(--muted); font-size: 12px; }
+      .badge {
+        display: inline-flex; align-items: center; min-height: 25px; padding: 4px 9px; border: 1px solid currentColor;
+        border-radius: 999px; font-size: 10px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap;
+      }
+      .badge.green { color: var(--green); background: rgba(61,220,151,.08); }
+      .badge.orange { color: var(--orange); background: rgba(255,180,84,.08); }
+      .badge.red { color: var(--red); background: rgba(255,107,121,.08); }
+      .badge.grey { color: var(--grey); background: rgba(126,139,158,.08); }
+      .badge.blue { color: var(--blue); background: rgba(88,166,255,.08); }
+      .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin-bottom: 16px; }
+      .summary-card, .panel {
+        border: 1px solid var(--border); border-radius: 14px;
+        background: linear-gradient(160deg, rgba(21,31,49,.94), rgba(12,19,31,.96));
+        box-shadow: 0 18px 45px rgba(0,0,0,.22);
+      }
+      .summary-card { padding: 14px; }
+      .summary-label { color: var(--muted); font-size: 11px; }
+      .summary-value { margin-top: 5px; font-size: 22px; font-weight: 850; }
+      .panel { padding: 18px; margin-bottom: 16px; }
+      .section-head { align-items: flex-start; margin-bottom: 16px; }
+      .section-head p { margin-top: 4px; color: var(--muted); font-size: 12px; }
+      .actions { display: flex; gap: 9px; }
+      .roots { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+      .root-card { padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: rgba(8,13,23,.48); }
+      .root-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .root-name { font-size: 12px; font-weight: 800; }
+      .root-path { margin-top: 7px; color: var(--muted); font: 11px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+      .module-list { display: grid; gap: 9px; }
+      .module-row {
+        display: grid; grid-template-columns: minmax(0,1.35fr) minmax(120px,.55fr) minmax(150px,.7fr) auto;
+        align-items: center; gap: 14px; padding: 13px; border: 1px solid var(--border); border-radius: 11px;
+        background: rgba(8,13,23,.48);
+      }
+      .module-name { font-size: 13px; font-weight: 800; overflow-wrap: anywhere; }
+      .module-folder { margin-top: 4px; color: var(--muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+      .meta-label { color: var(--muted); font-size: 10px; }
+      .meta-value { margin-top: 4px; font-size: 12px; font-weight: 700; }
+      .module-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px; }
+      .module-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+      .module-action-button { min-height: 29px; padding: 4px 9px; font-size: 10px; }
+      .export-button { border-color: rgba(88,166,255,.45); color: var(--blue); background: rgba(88,166,255,.07); }
+      .export-button:hover { border-color: var(--blue); }
+      .delete-button { border-color: rgba(255,107,121,.45); color: var(--red); background: rgba(255,107,121,.07); }
+      .delete-button:hover { border-color: var(--red); }
+      .file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+      .empty { padding: 24px 12px; color: var(--muted); text-align: center; font-size: 13px; }
+      .readonly-note { padding: 11px 12px; margin-top: 14px; border-radius: 9px; background: rgba(88,166,255,.08); color: #b8d8ff; font-size: 11px; }
+      @media (max-width: 780px) {
+        main { width: min(100% - 20px,1160px); padding-top: 18px; }
+        header, .section-head { align-items: stretch; flex-direction: column; }
+        .actions { width: 100%; }
+        .actions button { flex: 1; }
+        .summary-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+        .roots { grid-template-columns: 1fr; }
+        .module-row { grid-template-columns: minmax(0,1fr) auto; }
+        .module-meta { display: none; }
+      }
+      @media (max-width: 430px) {
+        .summary-grid { grid-template-columns: 1fr 1fr; }
+        .panel { padding: 15px; }
+        .module-row { grid-template-columns: 1fr; }
+        .module-actions { justify-content: flex-start; }
+        .module-badges { justify-content: flex-start; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Modules Companion</h1>
+          <p class="subtitle">Inventaire des modules installés et additionnels</p>
+        </div>
+        <span class="badge grey" id="globalBadge">Chargement</span>
+      </header>
+
+      <section class="banner" id="banner" aria-live="polite">
+        <div>
+          <div class="banner-title" id="bannerTitle">Lecture des modules…</div>
+          <div class="banner-detail" id="bannerDetail">Interrogation du helper privilégié local</div>
+        </div>
+        <span class="badge grey" id="bannerBadge">Attente</span>
+      </section>
+
+      <section class="summary-grid" aria-label="Résumé des modules">
+        <article class="summary-card"><div class="summary-label">Total</div><div class="summary-value" id="totalCount">—</div></article>
+        <article class="summary-card"><div class="summary-label">Installés</div><div class="summary-value" id="installedCount">—</div></article>
+        <article class="summary-card"><div class="summary-label">Additionnels</div><div class="summary-value" id="extraCount">—</div></article>
+        <article class="summary-card"><div class="summary-label">Valides</div><div class="summary-value" id="validCount">—</div></article>
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <div><h2>Sources</h2><p>Emplacements détectés par le Module Manager</p></div>
+        </div>
+        <div class="roots" id="roots"><div class="empty">Chargement des sources…</div></div>
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <div><h2>Modules détectés</h2><p>Importer, exporter ou placer un module installé en quarantaine</p></div>
+          <div class="actions">
+            <input class="file-input" id="importInput" type="file" accept=".zip,application/zip" />
+            <button id="importButton" type="button">Importer un ZIP</button>
+            <button id="refreshButton" type="button">Rafraîchir</button>
+          </div>
+        </div>
+        <div class="module-list" id="moduleList"><div class="empty">Chargement des modules…</div></div>
+        <div class="readonly-note">Exporter télécharge une copie ZIP sans modifier Companion. L’import refuse tout écrasement. « Retirer » déplace le module en quarantaine sans suppression définitive.</div>
+      </section>
+    </main>
+
+    <script>
+      const byId = (id) => document.getElementById(id);
+      const API_BASE = location.pathname.startsWith("/modules/") ? "/modules" : "";
+      const formatSize = (bytes) => {
+        if (!Number.isFinite(bytes)) return "—";
+        if (bytes < 1024) return `${bytes} o`;
+        if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} Ko`;
+        return `${(bytes / 1024 ** 2).toFixed(1)} Mo`;
+      };
+      const formatDate = (value) => {
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" }).format(date);
+      };
+      const badge = (text, tone) => {
+        const element = document.createElement("span");
+        element.className = `badge ${tone}`;
+        element.textContent = text;
+        return element;
+      };
+      const setBanner = (title, detail, tone, badgeText) => {
+        byId("bannerTitle").textContent = title;
+        byId("bannerDetail").textContent = detail;
+        byId("banner").className = `banner ${tone === "red" ? "error" : tone === "green" ? "success" : ""}`;
+        byId("bannerBadge").className = `badge ${tone}`;
+        byId("bannerBadge").textContent = badgeText;
+        byId("globalBadge").className = `badge ${tone}`;
+        byId("globalBadge").textContent = badgeText;
+      };
+      function renderRoots(roots) {
+        const container = byId("roots");
+        container.replaceChildren();
+        for (const root of roots) {
+          const card = document.createElement("article");
+          card.className = "root-card";
+          const head = document.createElement("div");
+          head.className = "root-head";
+          const name = document.createElement("span");
+          name.className = "root-name";
+          name.textContent = root.source === "installed" ? "Modules installés" : "extraModulePath";
+          head.append(name, badge(root.exists ? (root.mutable ? "Géré" : "Lecture seule") : "Absent", root.exists ? (root.mutable ? "green" : "blue") : "grey"));
+          const path = document.createElement("div");
+          path.className = "root-path";
+          path.textContent = root.path;
+          card.append(head, path);
+          container.append(card);
+        }
+      }
+      function renderModules(modules) {
+        const container = byId("moduleList");
+        container.replaceChildren();
+        if (!modules.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty";
+          empty.textContent = "Aucun module détecté.";
+          container.append(empty);
+          return;
+        }
+        for (const module of modules) {
+          const row = document.createElement("article");
+          row.className = "module-row";
+          const identity = document.createElement("div");
+          const name = document.createElement("div");
+          name.className = "module-name";
+          name.textContent = module.displayName || module.folderName;
+          const folder = document.createElement("div");
+          folder.className = "module-folder";
+          folder.textContent = module.folderName;
+          identity.append(name, folder);
+          const version = document.createElement("div");
+          version.className = "module-meta";
+          version.innerHTML = '<div class="meta-label">Version / taille</div>';
+          const versionValue = document.createElement("div");
+          versionValue.className = "meta-value";
+          versionValue.textContent = `${module.version || "—"} · ${formatSize(module.sizeBytes)}`;
+          version.append(versionValue);
+          const modified = document.createElement("div");
+          modified.className = "module-meta";
+          modified.innerHTML = '<div class="meta-label">Modifié</div>';
+          const modifiedValue = document.createElement("div");
+          modifiedValue.className = "meta-value";
+          modifiedValue.textContent = formatDate(module.modifiedAt);
+          modified.append(modifiedValue);
+          const actions = document.createElement("div");
+          actions.className = "module-actions";
+          const badges = document.createElement("div");
+          badges.className = "module-badges";
+          badges.append(
+            badge(module.source === "installed" ? "Installé" : "Extra", module.source === "installed" ? "blue" : "grey"),
+            badge(module.status === "valid" ? "Valide" : "Incomplet", module.status === "valid" ? "green" : "orange")
+          );
+          actions.append(badges);
+          if (module.source === "installed") {
+            const exportButton = document.createElement("button");
+            exportButton.className = "module-action-button export-button";
+            exportButton.type = "button";
+            exportButton.textContent = "Exporter";
+            exportButton.addEventListener("click", () => exportModule(module.id));
+            const removeButton = document.createElement("button");
+            removeButton.className = "module-action-button delete-button";
+            removeButton.type = "button";
+            removeButton.textContent = "Retirer";
+            removeButton.addEventListener("click", () => quarantineModule(module.id));
+            actions.append(exportButton, removeButton);
+          }
+          row.append(identity, version, modified, actions);
+          container.append(row);
+        }
+      }
+      async function loadModules() {
+        byId("refreshButton").disabled = true;
+        setBanner("Lecture des modules…", "Interrogation du helper privilégié local", "grey", "Chargement");
+        try {
+          const response = await fetch(`${API_BASE}/api/modules`, { cache: "no-store" });
+          const payload = await response.json();
+          if (!response.ok || !payload.ok) throw new Error(payload.error?.message || "Réponse invalide");
+          byId("totalCount").textContent = payload.summary.total;
+          byId("installedCount").textContent = payload.summary.installed;
+          byId("extraCount").textContent = payload.summary.extra;
+          byId("validCount").textContent = payload.summary.valid;
+          renderRoots(payload.roots);
+          renderModules(payload.modules);
+          const incomplete = payload.summary.incomplete;
+          setBanner(
+            incomplete ? "Inventaire chargé avec avertissement" : "Inventaire des modules chargé",
+            incomplete ? `${incomplete} module(s) incomplet(s) à vérifier` : `${payload.summary.total} module(s) détecté(s)`,
+            incomplete ? "orange" : "green",
+            incomplete ? "À vérifier" : "Prêt"
+          );
+        } catch (error) {
+          setBanner("Lecture des modules impossible", error.message, "red", "Erreur");
+          byId("moduleList").innerHTML = '<div class="empty">Le helper privilégié ou le dossier modules est indisponible.</div>';
+        } finally {
+          byId("refreshButton").disabled = false;
+        }
+      }
+      async function importArchive(file) {
+        if (!file) return;
+        if (!file.name.toLowerCase().endsWith(".zip")) {
+          setBanner("Import refusé", "Sélectionne une archive .zip contenant un seul dossier module.", "red", "Erreur");
+          return;
+        }
+        setActionButtonsDisabled(true);
+        setBanner("Import en cours…", file.name, "orange", "Import");
+        try {
+          const response = await fetch(`${API_BASE}/api/modules/import`, {
+            method: "POST",
+            headers: { "content-type": "application/zip", "x-module-filename": file.name },
+            body: file,
+          });
+          const payload = await response.json();
+          if (!response.ok || !payload.ok) throw new Error(payload.error?.message || "Import impossible");
+          await loadModules();
+          setBanner("Module importé", `${payload.module.id} · redémarrage Companion requis`, "green", "Importé");
+        } catch (error) {
+          setBanner("Import impossible", error.message, "red", "Erreur");
+        } finally {
+          setActionButtonsDisabled(false);
+          byId("importInput").value = "";
+        }
+      }
+
+      function setActionButtonsDisabled(disabled) {
+        byId("importButton").disabled = disabled;
+        byId("refreshButton").disabled = disabled;
+        document.querySelectorAll(".module-action-button").forEach((button) => { button.disabled = disabled; });
+      }
+
+      async function exportModule(moduleId) {
+        setActionButtonsDisabled(true);
+        setBanner("Export en cours…", moduleId, "orange", "Export");
+        try {
+          const response = await fetch(`${API_BASE}/api/modules/${encodeURIComponent(moduleId)}/export`);
+          if (!response.ok) {
+            const payload = await response.json().catch(() => ({}));
+            throw new Error(payload.error?.message || "Export impossible");
+          }
+          const blob = await response.blob();
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `${moduleId}.zip`;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          URL.revokeObjectURL(url);
+          setBanner("Module exporté", `${moduleId}.zip a été téléchargé`, "green", "Exporté");
+        } catch (error) {
+          setBanner("Export impossible", error.message, "red", "Erreur");
+        } finally {
+          setActionButtonsDisabled(false);
+        }
+      }
+
+      async function quarantineModule(moduleId) {
+        if (!window.confirm(`Retirer ${moduleId} ? Le dossier sera déplacé en quarantaine.`)) return;
+        setActionButtonsDisabled(true);
+        setBanner("Mise en quarantaine…", moduleId, "orange", "Retrait");
+        try {
+          const response = await fetch(`${API_BASE}/api/modules/${encodeURIComponent(moduleId)}`, { method: "DELETE" });
+          const payload = await response.json();
+          if (!response.ok || !payload.ok) throw new Error(payload.error?.message || "Retrait impossible");
+          await loadModules();
+          setBanner("Module retiré", `${moduleId} est en quarantaine · redémarrage Companion requis`, "green", "Retiré");
+        } catch (error) {
+          setBanner("Retrait impossible", error.message, "red", "Erreur");
+        } finally {
+          setActionButtonsDisabled(false);
+        }
+      }
+
+      byId("importButton").addEventListener("click", () => byId("importInput").click());
+      byId("importInput").addEventListener("change", (event) => importArchive(event.target.files[0]));
+      byId("refreshButton").addEventListener("click", loadModules);
+      loadModules();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "httpPort": 3000,
+  "satelliteUrl": "ws://127.0.0.1:16623",
+  "deviceId": "panel:internalCOM",
+  "debug": true,
+  "surfacePlusAutostart": false
+}

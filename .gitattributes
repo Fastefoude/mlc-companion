@@ -1,0 +1,5 @@
+# Aucune conversion de fin de ligne : les arbres doivent rester octet pour
+# octet identiques après un clone/checkout, sinon les empreintes de
+# ServerCOM/mlc-agent/prebundle-manifest.sha256 ne correspondent plus
+# (`sha256sum -c` est exécuté par l'installateur).
+* -text

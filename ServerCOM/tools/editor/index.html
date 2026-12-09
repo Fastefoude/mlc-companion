@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Éditeur de page – Offline</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Éditeur de page (offline)</h1>
+      <nav id="toolbar" class="menu-bar" aria-label="Menu principal">
+        <!-- PROJET -->
+        <div class="menu">
+          <button
+            class="btn menu-trigger"
+            type="button"
+            aria-haspopup="true"
+            data-menu-trigger
+          >
+            Projet ▾
+          </button>
+          <div class="menu-content" role="menu">
+            <button class="btn menu-item" id="newProjectBtn" role="menuitem">
+              Nouveau projet
+            </button>
+            <button class="btn menu-item" id="localImportBtn" role="menuitem">
+              Importer local (ServerCOM)
+            </button>
+            <button class="btn menu-item" id="localExportBtn" role="menuitem">
+              Exporter vers ServerCOM
+            </button>
+
+            <button class="btn menu-item" id="importBtn" role="menuitem">
+              Importer project.json
+            </button>
+            <button class="btn menu-item" id="exportBtn" role="menuitem">
+              Exporter project.json
+            </button>
+            <div class="menu-sep"></div>
+
+            <details class="menu-details">
+              <summary class="btn menu-item">Paramètres ▾</summary>
+
+              <div class="menu-details-body">
+                <div class="field">
+                  <label for="metaName">Nom du projet (meta.name)</label>
+                  <input type="text" id="metaName" />
+                </div>
+
+                <div class="field">
+                  <label>Surface Companion (cols × rows)</label>
+                  <div class="menu-inline">
+                    <input
+                      type="number"
+                      id="surfaceCols"
+                      min="1"
+                      value="7"
+                      style="width: 110px"
+                    />
+                    <input
+                      type="number"
+                      id="surfaceRows"
+                      min="1"
+                      value="4"
+                      style="width: 110px"
+                    />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="baseWidth">baseWidth</label>
+                  <input type="number" id="baseWidth" min="1" />
+                </div>
+
+                <div class="field">
+                  <label for="baseHeight">baseHeight</label>
+                  <input type="number" id="baseHeight" min="1" />
+                </div>
+
+                <div class="field">
+                  <label for="keyStateKey"
+                    >Retour sync Companion (keyStateKey)</label
+                  >
+                  <input type="number" id="keyStateKey" min="0" value="0" />
+                  <div class="hint">
+                    Set Key surveillée via WebSocket Companion. Quand sa couleur
+                    match une page, on navigue.
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <input type="file" id="fileInput" accept="application/json,.json" />
+          </div>
+        </div>
+
+        <button class="btn" id="galleryBtn" type="button">
+          Galerie
+        </button>
+        <input
+          id="uploadImgInput"
+          type="file"
+          accept="image/png,image/jpeg"
+          multiple
+          style="display: none"
+        />
+
+        <!-- ÉDITION -->
+        <div class="menu">
+          <button
+            class="btn menu-trigger"
+            type="button"
+            aria-haspopup="true"
+            data-menu-trigger
+          >
+            Édition ▾
+          </button>
+          <div class="menu-content" role="menu">
+            <button class="btn menu-item" id="undoBtn" role="menuitem">
+              Annuler
+            </button>
+            <button class="btn menu-item" id="redoBtn" role="menuitem">
+              Rétablir
+            </button>
+            <div class="menu-sep"></div>
+            <button
+              class="btn menu-item"
+              id="duplicateButtonBtn"
+              role="menuitem"
+            >
+              Dupliquer
+            </button>
+          </div>
+        </div>
+
+        <!-- AJOUTER -->
+        <div class="menu">
+          <button
+            class="btn menu-trigger"
+            type="button"
+            aria-haspopup="true"
+            data-menu-trigger
+          >
+            Ajouter ▾
+          </button>
+          <div class="menu-content" role="menu">
+            <button class="btn menu-item" id="addButtonBtn" role="menuitem">
+              Ajouter un bouton
+            </button>
+            <button class="btn menu-item" id="addTitleBtn" role="menuitem">
+              Ajouter un titre
+            </button>
+            <button class="btn menu-item" id="addLogoBtn" role="menuitem">
+              Ajouter un logo
+            </button>
+          </div>
+        </div>
+
+        <!-- AFFICHAGE -->
+        <div class="menu">
+          <button
+            class="btn menu-trigger"
+            type="button"
+            aria-haspopup="true"
+            data-menu-trigger
+          >
+            Affichage ▾
+          </button>
+          <div class="menu-content" role="menu">
+            <button class="btn menu-item" id="toggleGridBtn" role="menuitem">
+              Grille
+            </button>
+
+            <label class="menu-label" for="gridSizeSelect"
+              >Taille de grille</label
+            >
+            <select id="gridSizeSelect" class="btn menu-item" role="menuitem">
+              <option value="10">10px</option>
+              <option value="20" selected>20px</option>
+              <option value="50">50px</option>
+              <option value="100">100px</option>
+            </select>
+
+            <label class="menu-label" for="gridLineWidthSelect"
+              >Épaisseur lignes</label
+            >
+            <select
+              id="gridLineWidthSelect"
+              class="btn menu-item"
+              role="menuitem"
+            >
+              <option value="1" selected>1px</option>
+              <option value="2">2px</option>
+              <option value="3">3px</option>
+              <option value="4">4px</option>
+            </select>
+
+            <div class="field">
+              <label for="gridColor">Couleur grille</label>
+              <input type="color" id="gridColor" value="#2a3340" />
+            </div>
+
+            <div class="menu-sep"></div>
+            <button class="btn menu-item" id="zoomOutBtn" role="menuitem">
+              Zoom -
+            </button>
+            <button class="btn menu-item" id="zoomInBtn" role="menuitem">
+              Zoom +
+            </button>
+          </div>
+        </div>
+
+        <!-- ÉLÉMENT -->
+        <div class="menu">
+          <button
+            class="btn menu-trigger btn-danger"
+            type="button"
+            aria-haspopup="true"
+            data-menu-trigger
+          >
+            Élément ▾
+          </button>
+          <div class="menu-content menu-content-right" role="menu">
+            <button
+              class="btn btn-danger menu-item"
+              id="deleteButtonBtn"
+              role="menuitem"
+            >
+              Supprimer l’élément sélectionné
+            </button>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <section id="canvasArea">
+        <div id="canvasWrapper">
+          <div id="page"></div>
+        </div>
+        <div class="canvas-info" id="canvasInfo"></div>
+      </section>
+
+      <aside id="inspectorPanel">
+        <!-- PANEL PAGES -->
+        <div class="panel">
+          <h2>Pages</h2>
+          <details class="inspector-section" open>
+            <summary>Navigation des pages</summary>
+            <div class="inspector-section-body">
+              <div class="field">
+                <label for="pageSelect">Page active</label>
+                <select id="pageSelect"></select>
+              </div>
+              <div class="field-row">
+                <button class="btn" id="addPageBtn">Nouvelle page</button>
+                <button class="btn" id="duplicatePageBtn">Dupliquer</button>
+                <button class="btn btn-danger" id="deletePageBtn">
+                  Supprimer
+                </button>
+              </div>
+              <div class="hint">
+                Le project.json contient toujours <code>page</code> (page active)
+                + <code>pages</code> pour l’éditeur.
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- PANEL PAGE -->
+        <div class="panel">
+          <h2>Page</h2>
+          <details class="inspector-section" open>
+            <summary>Identité</summary>
+            <div class="inspector-section-body">
+              <div class="field">
+                <label for="pageId">ID de la page</label>
+                <input type="text" id="pageId" />
+              </div>
+              <div class="field">
+                <label for="pageName">Nom de la page</label>
+                <input type="text" id="pageName" />
+              </div>
+            </div>
+          </details>
+
+          <details class="inspector-section" open>
+            <summary>Fond et sync</summary>
+            <div class="inspector-section-body">
+              <div class="field">
+                <label for="backgroundColor">Couleur de fond</label>
+                <input type="color" id="backgroundColor" />
+              </div>
+
+              <div class="field">
+                <label for="pageSyncColor">Couleur Sync</label>
+                <input type="color" id="pageSyncColor" value="#000000" />
+                <div class="hint">
+                  Identifiant couleur de la page pour le retour sync.
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="inspector-section">
+            <summary>Cadre</summary>
+            <div class="inspector-section-body">
+              <div class="field">
+                <label>
+                  <input type="checkbox" id="pageFrameEnabled" />
+                  Cadre activé
+                </label>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="pageFrameWidth">Épaisseur</label>
+                  <input type="number" id="pageFrameWidth" min="0" value="8" />
+                </div>
+                <div class="field">
+                  <label for="pageFrameColor">Couleur</label>
+                  <input type="color" id="pageFrameColor" value="#ffffff" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="pageFrameRadius">Radius interne</label>
+                <input type="number" id="pageFrameRadius" min="0" value="24" />
+              </div>
+            </div>
+          </details>
+
+          <details class="inspector-section">
+            <summary>Image de fond</summary>
+            <div class="inspector-section-body">
+              <div class="field">
+                <label for="backgroundImage">Image de fond (URL)</label>
+                <div class="asset-picker-row">
+                  <input
+                    type="text"
+                    id="backgroundImage"
+                    placeholder="/img/fond.png"
+                  />
+                  <button class="btn" id="chooseBackgroundImageBtn" type="button">
+                    Galerie
+                  </button>
+                </div>
+              </div>
+              <div class="hint">
+                La grille peut rester visible au-dessus de l’image de fond.
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- PANEL ÉLÉMENT -->
+        <div class="panel">
+          <h2>
+            Élément sélectionné
+            <span id="noSelectionLabel" style="font-size: 11px; color: #6b7280">
+              Aucun
+            </span>
+          </h2>
+          <div id="buttonFields">
+            <!-- AUCUNE SÉLECTION -->
+            <div class="element-panel" data-panel="none">
+              <div class="hint">Aucun élément sélectionné.</div>
+            </div>
+
+            <!-- COMMUN (toujours utile quand un élément est sélectionné) -->
+            <div class="element-panel" data-panel="common">
+              <details class="inspector-section" open>
+                <summary>Général</summary>
+                <div class="inspector-section-body">
+                  <div class="field">
+                    <label for="btnType">Type</label>
+                    <input type="text" id="btnType" disabled />
+                  </div>
+
+                  <div class="field">
+                    <label for="btnId">ID</label>
+                    <input type="text" id="btnId" />
+                  </div>
+
+                  <div class="field" data-show-for="button label">
+                    <label for="btnLabel">Label / texte</label>
+                    <input type="text" id="btnLabel" />
+                  </div>
+
+                  <div class="field">
+                    <label>
+                      <input type="checkbox" id="btnLocked" />
+                      Verrouillé
+                    </label>
+                  </div>
+
+                  <div class="field" data-show-for="button">
+                    <label>
+                      <input type="checkbox" id="btnInvisible" />
+                      Invisible
+                    </label>
+                  </div>
+                </div>
+              </details>
+
+              <details class="inspector-section" open>
+                <summary>Position et taille</summary>
+                <div class="inspector-section-body">
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="btnX">X</label>
+                      <input type="number" id="btnX" />
+                    </div>
+                    <div class="field">
+                      <label for="btnY">Y</label>
+                      <input type="number" id="btnY" />
+                    </div>
+                  </div>
+
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="btnWidth">Largeur</label>
+                      <input type="number" id="btnWidth" min="1" />
+                    </div>
+                    <div class="field">
+                      <label for="btnHeight">Hauteur</label>
+                      <input type="number" id="btnHeight" min="1" />
+                    </div>
+                  </div>
+                </div>
+              </details>
+
+              <details class="inspector-section">
+                <summary>Ordre d’affichage</summary>
+                <div class="inspector-section-body">
+                  <div class="field-row stack-order-row">
+                    <button class="btn" id="sendToBackBtn" type="button">
+                      Arrière-plan
+                    </button>
+                    <button class="btn" id="sendBackwardBtn" type="button">
+                      Reculer
+                    </button>
+                  </div>
+                  <div class="field-row stack-order-row">
+                    <button class="btn" id="bringForwardBtn" type="button">
+                      Avancer
+                    </button>
+                    <button class="btn" id="bringToFrontBtn" type="button">
+                      Premier plan
+                    </button>
+                  </div>
+                  <div class="hint">
+                    Les éléments créés ou placés plus haut dans la pile passent
+                    devant les autres.
+                  </div>
+                </div>
+              </details>
+
+              <details class="inspector-section" open data-show-for="button label logo">
+                <summary>Apparence</summary>
+                <div class="inspector-section-body">
+                  <div class="field" data-show-for="button label">
+                    <label for="btnTextColor">Couleur texte</label>
+                    <input type="color" id="btnTextColor" />
+                  </div>
+
+                  <div class="field" data-show-for="button label">
+                    <label for="btnBgColor">Couleur fond</label>
+                    <input type="color" id="btnBgColor" />
+                  </div>
+
+                  <div class="field">
+                    <label for="btnBgOpacity">Opacité</label>
+                    <input
+                      type="range"
+                      id="btnBgOpacity"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      value="1"
+                    />
+                  </div>
+
+                  <div class="field-row" data-show-for="button label">
+                    <div class="field" id="radiusField">
+                      <label for="btnRadius">Radius</label>
+                      <input type="number" id="btnRadius" min="0" />
+                    </div>
+                    <div class="field">
+                      <label for="btnFontSize">Taille texte</label>
+                      <input type="number" id="btnFontSize" min="1" />
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label>
+                      <input type="checkbox" id="elShadowEnabled" />
+                      Ombre activée
+                    </label>
+                  </div>
+
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="elShadowX">Ombre X</label>
+                      <input type="number" id="elShadowX" />
+                    </div>
+                    <div class="field">
+                      <label for="elShadowY">Ombre Y</label>
+                      <input type="number" id="elShadowY" />
+                    </div>
+                  </div>
+
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="elShadowBlur">Flou</label>
+                      <input type="number" id="elShadowBlur" min="0" />
+                    </div>
+                    <div class="field">
+                      <label for="elShadowColor">Couleur</label>
+                      <input type="color" id="elShadowColor" value="#000000" />
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label for="elShadowOpacity">Opacité ombre</label>
+                    <input
+                      type="range"
+                      id="elShadowOpacity"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      value="0.6"
+                    />
+                  </div>
+                </div>
+              </details>
+
+              <details class="inspector-section" data-show-for="button label">
+                <summary>Bordure</summary>
+                <div class="inspector-section-body">
+                  <div class="field">
+                    <label>
+                      <input type="checkbox" id="elBorderEnabled" />
+                      Bordure activée
+                    </label>
+                  </div>
+
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="elBorderWidth">Épaisseur</label>
+                      <input type="number" id="elBorderWidth" min="0" value="2" />
+                    </div>
+                    <div class="field">
+                      <label for="elBorderColor">Couleur</label>
+                      <input type="color" id="elBorderColor" value="#ffffff" />
+                    </div>
+                  </div>
+                </div>
+              </details>
+
+              <details class="inspector-section" open data-show-for="logo">
+                <summary>Image</summary>
+                <div class="inspector-section-body">
+                  <div class="element-panel" data-panel="logo">
+                    <div class="field">
+                      <label for="btnImageSrc">Image (URL)</label>
+                      <div class="asset-picker-row">
+                        <input type="text" id="btnImageSrc" />
+                        <button class="btn" id="chooseLogoImageBtn" type="button">
+                          Galerie
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </details>
+
+              <!-- BOUTON -->
+              <div class="element-panel" data-panel="button">
+                <details class="inspector-section">
+                  <summary>Navigation</summary>
+                  <div class="inspector-section-body">
+                    <div class="field">
+                      <label>
+                        <input type="checkbox" id="btnNavEnabled" />
+                        Changer de page au clic
+                      </label>
+                    </div>
+
+                    <div class="field">
+                      <label for="btnNavTarget">Page cible</label>
+                      <select id="btnNavTarget"></select>
+                    </div>
+                  </div>
+                </details>
+
+                <details class="inspector-section">
+                  <summary>Avancé</summary>
+                  <div class="inspector-section-body">
+                    <div class="field">
+                      <label for="btnSatKey" id="btnSatKeyLabel">satKey</label>
+                      <input type="number" id="btnSatKey" min="0" />
+                    </div>
+
+                    <div class="field">
+                      <label>
+                        <input type="checkbox" id="btnCompanionViewportEnabled" />
+                        Afficher le rendu Companion en direct dans le kiosk
+                      </label>
+                      <div class="hint">
+                        Utilise le bitmap WebP final associé à ce satKey. Le style local reste le fallback.
+                      </div>
+                    </div>
+                  </div>
+                </details>
+              </div>
+
+              <!-- TITRE -->
+              <div class="element-panel" data-panel="label">
+                <div class="hint">Les réglages du titre sont dans Général, Position et Apparence.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL VÉRIFICATIONS -->
+        <div class="panel">
+          <h2>Vérifications</h2>
+          <div id="validationContent" class="hint"></div>
+        </div>
+
+        <!-- PANEL LISTE DES BOUTONS -->
+        <div class="panel">
+          <h2>Éléments</h2>
+          <div id="elementsList"></div>
+        </div>
+      </aside>
+    </main>
+
+    <button class="inspector-section-toggle" id="inspectorToggle" aria-label="Rétracter l'inspecteur">
+      ◀
+    </button>
+
+    <div class="asset-modal" id="assetGalleryModal" hidden>
+      <div class="asset-modal-backdrop" data-asset-gallery-close></div>
+      <div class="asset-modal-panel" role="dialog" aria-modal="true">
+        <div class="asset-modal-header">
+          <h2 id="assetGalleryTitle">Galerie images</h2>
+          <div class="asset-modal-actions">
+            <button class="btn" id="assetGalleryUploadBtn" type="button">
+              Importer
+            </button>
+            <button class="btn" id="assetGalleryRefreshBtn" type="button">
+              Rafraîchir
+            </button>
+            <button class="btn" id="assetGalleryCloseBtn" type="button">
+              Fermer
+            </button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="assetGallerySearch">Rechercher</label>
+          <input
+            type="text"
+            id="assetGallerySearch"
+            placeholder="Nom ou chemin d'image"
+          />
+        </div>
+        <div class="asset-gallery-empty" id="assetGalleryEmpty" hidden>
+          Aucune image disponible.
+        </div>
+        <div class="asset-gallery-grid" id="assetGalleryGrid"></div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/menu.js"></script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

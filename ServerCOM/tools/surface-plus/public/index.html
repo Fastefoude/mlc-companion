@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Surface Plus — MLC Companion</title>
+    <link rel="stylesheet" href="surface-plus.css?version=2" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">MLC Companion · Surface physique</div>
+          <h1>Surface Plus</h1>
+          <p>Profil Pico USB, liaison Satellite et affectations des commandes.</p>
+        </div>
+        <span id="runtimeBadge" class="badge badge-grey" aria-live="polite">Vérification</span>
+      </header>
+
+      <section class="surface-summary" aria-labelledby="runtimeTitle">
+        <div class="summary-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h.01M12 9h.01M16 9h.01M8 14h.01M12 14h.01M16 14h.01"/></svg>
+        </div>
+        <div class="summary-copy">
+          <h2 id="runtimeTitle">État de la surface</h2>
+          <p id="runtimeDetail">Lecture du runtime Surface Plus…</p>
+        </div>
+        <div class="summary-actions">
+          <button type="button" id="startBtn">Démarrer</button>
+          <button type="button" id="restartBtn">Redémarrer</button>
+          <button type="button" id="stopBtn" class="quiet-danger">Arrêter</button>
+        </div>
+      </section>
+
+      <section class="panel" data-collapsible>
+        <div class="sectionHead">
+          <div>
+            <h2>Connexion et profil</h2>
+            <p class="hint" id="configPath">Profil local en cours de chargement.</p>
+          </div>
+          <button type="button" class="collapseBtn" data-collapse-toggle>Replier</button>
+        </div>
+        <div class="panelBody">
+          <form id="configForm" class="grid">
+            <label>
+              Hôte Companion
+              <input id="hostInput" name="host" autocomplete="off" />
+            </label>
+            <label>
+              Port Satellite
+              <input id="satPortInput" name="sat_port" type="number" min="1" max="65535" />
+            </label>
+            <label>
+              Port série Pico
+              <input id="picoPortInput" name="port" autocomplete="off" placeholder="AUTO ou COM3" />
+            </label>
+            <label>
+              Identifiant de périphérique
+              <input id="deviceIdInput" name="device_id" autocomplete="off" />
+            </label>
+            <label>
+              Nom produit
+              <input id="productNameInput" name="product_name" autocomplete="off" />
+            </label>
+            <label>
+              Numéro de série
+              <input id="serialInput" name="serial" autocomplete="off" />
+            </label>
+            <textarea id="mappingInput" class="hiddenField" aria-hidden="true"></textarea>
+            <div class="actions wide">
+              <button type="submit" class="primary">Enregistrer le profil</button>
+            </div>
+          </form>
+          <p class="message" id="message" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="panel" data-collapsible>
+        <div class="sectionHead">
+          <div>
+            <h2>Surface et affectations</h2>
+            <p id="gridMeta" class="hint">En attente de la configuration Pico.</p>
+          </div>
+          <div class="headActions">
+            <button type="button" id="saveMappingBtn" class="primary">Enregistrer les affectations</button>
+            <button type="button" id="reloadConfigBtn">Recharger le profil</button>
+            <button type="button" class="collapseBtn" data-collapse-toggle>Replier</button>
+          </div>
+        </div>
+        <div class="panelBody">
+          <div class="surfaceLayout">
+            <div id="surfaceGrid" class="surfaceGrid" aria-label="Grille des touches de la surface"></div>
+            <aside class="mappingWorkbench">
+              <div class="workbenchBlock">
+                <h3>Actions disponibles</h3>
+                <p class="hint compactHint">Glissez une action sur une touche, ou sélectionnez-la puis choisissez une touche.</p>
+                <div id="actionList" class="actionList"></div>
+              </div>
+              <div class="workbenchBlock">
+                <h3 id="selectedKeyTitle">Touche</h3>
+                <div id="selectedKeyCommands" class="commandList"></div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel diagnostics-panel" data-collapsible>
+        <div class="sectionHead">
+          <div>
+            <h2>Diagnostic runtime</h2>
+            <p class="hint">Sortie du bridge Pico USB vers Companion Satellite.</p>
+          </div>
+          <button type="button" class="collapseBtn" data-collapse-toggle>Replier</button>
+        </div>
+        <div class="panelBody">
+          <pre id="logs">En attente des messages du runtime.</pre>
+        </div>
+      </section>
+    </main>
+    <script src="surface-plus.js?version=2"></script>
+  </body>
+</html>

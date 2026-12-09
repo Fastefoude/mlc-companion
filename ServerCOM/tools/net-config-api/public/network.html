@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Configuration réseau — MLC Companion</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #080d17;
+        --surface: #101827;
+        --surface-2: #151f31;
+        --border: #253249;
+        --text: #f2f5f9;
+        --muted: #93a1b5;
+        --blue: #58a6ff;
+        --green: #3ddc97;
+        --orange: #ffb454;
+        --red: #ff6b79;
+        --grey: #7e8b9e;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(circle at 10% -10%, rgba(88, 166, 255, 0.15), transparent 32rem),
+          var(--bg);
+        color: var(--text);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+
+      main { width: min(1160px, calc(100% - 32px)); margin: 0 auto; padding: 30px 0 48px; }
+
+      header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 20px;
+        margin-bottom: 22px;
+      }
+
+      h1 { margin: 0 0 5px; font-size: clamp(24px, 4vw, 34px); letter-spacing: -0.035em; }
+      h2 { margin: 0; font-size: 18px; letter-spacing: -0.015em; }
+      p { margin: 0; }
+      .subtitle, .muted { color: var(--muted); }
+      .subtitle { font-size: 14px; }
+
+      button {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface-2);
+        color: var(--text);
+        padding: 10px 14px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:hover { border-color: var(--blue); }
+      button:disabled { cursor: wait; opacity: 0.55; }
+
+      .banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        margin-bottom: 16px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: rgba(16, 24, 39, 0.88);
+      }
+      .banner.error { border-color: rgba(255, 107, 121, 0.6); }
+      .banner.success { border-color: rgba(61, 220, 151, 0.38); }
+      .banner-title { font-weight: 800; }
+      .banner-detail { margin-top: 3px; color: var(--muted); font-size: 13px; }
+
+      .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .card {
+        min-width: 0;
+        padding: 18px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: linear-gradient(160deg, rgba(21, 31, 49, 0.94), rgba(12, 19, 31, 0.96));
+        box-shadow: 0 18px 45px rgba(0, 0, 0, 0.22);
+      }
+      .card.wide { grid-column: 1 / -1; }
+      .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+      .technical { margin-top: 4px; color: var(--muted); font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        min-height: 25px;
+        padding: 4px 9px;
+        border-radius: 999px;
+        border: 1px solid currentColor;
+        font-size: 11px;
+        font-weight: 850;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .badge.green { color: var(--green); background: rgba(61, 220, 151, 0.08); }
+      .badge.orange { color: var(--orange); background: rgba(255, 180, 84, 0.08); }
+      .badge.red { color: var(--red); background: rgba(255, 107, 121, 0.08); }
+      .badge.grey { color: var(--grey); background: rgba(126, 139, 158, 0.08); }
+      .badge.blue { color: var(--blue); background: rgba(88, 166, 255, 0.08); }
+
+      dl { display: grid; grid-template-columns: minmax(125px, 0.7fr) minmax(0, 1.3fr); gap: 0; margin: 0; }
+      dt, dd { margin: 0; padding: 9px 0; border-top: 1px solid rgba(37, 50, 73, 0.72); }
+      dt { color: var(--muted); font-size: 13px; }
+      dd { text-align: right; overflow-wrap: anywhere; font-size: 13px; font-weight: 650; }
+      dl > :first-child, dl > :nth-child(2) { border-top: 0; }
+
+      .services { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 16px; }
+      .service { padding: 11px; border: 1px solid var(--border); border-radius: 10px; background: rgba(8, 13, 23, 0.5); }
+      .service-name { color: var(--muted); font-size: 11px; }
+      .service-state { margin-top: 5px; font-size: 13px; font-weight: 800; }
+
+      .diagnostics { list-style: none; padding: 0; margin: 0; }
+      .diagnostics li { padding: 11px 0; border-top: 1px solid var(--border); }
+      .diagnostics li:first-child { border-top: 0; }
+      .diagnostic-code { color: var(--orange); font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+      .diagnostic-message { margin-top: 4px; font-size: 13px; }
+      .empty { color: var(--muted); font-size: 13px; }
+
+      details { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; }
+      summary { color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 700; }
+      pre { margin: 12px 0 0; max-height: 360px; overflow: auto; padding: 14px; border-radius: 10px; background: #050912; color: #b8c5d9; font: 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+      .wifi-actions { display: flex; align-items: center; gap: 11px; }
+      .switch { position: relative; display: inline-flex; width: 48px; height: 27px; flex: none; }
+      .switch input { position: absolute; opacity: 0; pointer-events: none; }
+      .switch-track {
+        width: 100%; height: 100%; border-radius: 999px; background: #3a4659;
+        border: 1px solid #526077; transition: background 0.18s ease, border-color 0.18s ease;
+        cursor: pointer;
+      }
+      .switch-track::after {
+        content: ""; position: absolute; width: 19px; height: 19px; left: 4px; top: 4px;
+        border-radius: 50%; background: #fff; box-shadow: 0 2px 7px rgba(0,0,0,.35);
+        transition: transform 0.18s ease;
+      }
+      .switch input:checked + .switch-track { background: #168f62; border-color: var(--green); }
+      .switch input:checked + .switch-track::after { transform: translateX(21px); }
+      .switch input:focus-visible + .switch-track { outline: 3px solid rgba(88,166,255,.35); outline-offset: 2px; }
+      .switch input:disabled + .switch-track { opacity: .45; cursor: wait; }
+      .switch-label { min-width: 68px; color: var(--muted); font-size: 12px; font-weight: 750; }
+
+      .config-panel { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; }
+      .config-panel summary { color: var(--text); font-size: 14px; }
+      .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 15px; }
+      .field { min-width: 0; }
+      .field.full { grid-column: 1 / -1; }
+      .field label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+      .field input, .field select {
+        width: 100%; min-height: 40px; border: 1px solid var(--border); border-radius: 9px;
+        background: #0b1220; color: var(--text); padding: 9px 11px; font: inherit;
+      }
+      .field input:focus, .field select:focus { outline: 2px solid rgba(88,166,255,.3); border-color: var(--blue); }
+      .form-note { margin-top: 10px; color: var(--muted); font-size: 11px; }
+      .form-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
+      .primary { background: #176fd1; border-color: #2b84e7; }
+
+      .readonly { margin-top: 16px; padding: 10px 12px; border-radius: 9px; background: rgba(88, 166, 255, 0.08); color: #b8d8ff; font-size: 12px; }
+
+      @media (max-width: 760px) {
+        main { width: min(100% - 20px, 1160px); padding-top: 18px; }
+        header { align-items: stretch; flex-direction: column; }
+        .grid { grid-template-columns: 1fr; }
+        .card.wide { grid-column: auto; }
+        .services { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Configuration réseau</h1>
+          <p class="subtitle"><span id="hostname">MLC Companion</span> · vue consolidée</p>
+        </div>
+        <button id="refresh" type="button">Rafraîchir</button>
+      </header>
+
+      <section id="banner" class="banner">
+        <div>
+          <div id="bannerTitle" class="banner-title">Chargement du statut…</div>
+          <div id="bannerDetail" class="banner-detail">Interrogation de l’API locale</div>
+        </div>
+        <span id="globalBadge" class="badge grey">Attente</span>
+      </section>
+
+      <section class="grid">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Réseau local de contrôle</h2>
+              <div id="controlTechnical" class="technical">Détection en cours</div>
+            </div>
+            <span id="controlBadge" class="badge grey">Inconnu</span>
+          </div>
+          <dl>
+            <dt>Interface</dt><dd id="controlIfname">—</dd>
+            <dt>Adresse IPv4</dt><dd id="controlAddresses">—</dd>
+            <dt>Lien physique</dt><dd id="controlLink">—</dd>
+            <dt>Profil NetworkManager</dt><dd id="controlConnection">—</dd>
+            <dt>Route par défaut</dt><dd id="controlRoute">—</dd>
+            <dt>Confiance</dt><dd id="controlConfidence">—</dd>
+          </dl>
+          <details class="config-panel">
+            <summary>Modifier le réseau de contrôle</summary>
+            <form id="controlForm" data-role="controlLan">
+              <div class="form-grid">
+                <div class="field full"><label for="controlMode">Mode IPv4</label><select id="controlMode"><option value="static">Adresse fixe</option><option value="dhcp">DHCP</option></select></div>
+                <div class="field wired-static"><label for="controlAddress">Adresse / préfixe</label><input id="controlAddress" placeholder="192.168.50.10/24" /></div>
+                <div class="field wired-static"><label for="controlGateway">Passerelle optionnelle</label><input id="controlGateway" /></div>
+                <div class="field full wired-static"><label for="controlDns">DNS, séparés par des virgules</label><input id="controlDns" /></div>
+              </div>
+              <div class="form-actions"><button class="primary" type="submit">Appliquer</button></div>
+            </form>
+          </details>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Accès extérieur / mises à jour</h2>
+              <div id="externalTechnical" class="technical">Détection en cours</div>
+            </div>
+            <span id="externalBadge" class="badge grey">Inconnu</span>
+          </div>
+          <dl>
+            <dt>Interface</dt><dd id="externalIfname">—</dd>
+            <dt>Adresse IPv4</dt><dd id="externalAddresses">—</dd>
+            <dt>Passerelle</dt><dd id="externalGateway">—</dd>
+            <dt>Profil NetworkManager</dt><dd id="externalConnection">—</dd>
+            <dt>Route par défaut</dt><dd id="externalRoute">—</dd>
+            <dt>Matériel</dt><dd id="externalHardware">—</dd>
+          </dl>
+          <details class="config-panel">
+            <summary>Modifier l’accès extérieur</summary>
+            <form id="externalForm" data-role="externalAccess">
+              <div class="form-grid">
+                <div class="field full"><label for="externalMode">Mode IPv4</label><select id="externalMode"><option value="dhcp">DHCP</option><option value="static">Adresse fixe</option></select></div>
+                <div class="field wired-static"><label for="externalAddress">Adresse / préfixe</label><input id="externalAddress" placeholder="192.168.1.144/24" /></div>
+                <div class="field wired-static"><label for="externalGatewayInput">Passerelle</label><input id="externalGatewayInput" /></div>
+                <div class="field full wired-static"><label for="externalDns">DNS, séparés par des virgules</label><input id="externalDns" /></div>
+              </div>
+              <p class="form-note">Cette action peut interrompre temporairement l’accès distant au MLC Companion.</p>
+              <div class="form-actions"><button class="primary" type="submit">Appliquer</button></div>
+            </form>
+          </details>
+        </article>
+
+        <article class="card wide">
+          <div class="card-head">
+            <div>
+              <h2>Wi-Fi local</h2>
+              <div id="wifiTechnical" class="technical">wlan0</div>
+            </div>
+            <div class="wifi-actions">
+              <span id="wifiSwitchLabel" class="switch-label">Chargement</span>
+              <label class="switch" title="Activer ou désactiver le Wi-Fi local">
+                <input id="wifiToggle" type="checkbox" disabled aria-label="Activer le Wi-Fi local" />
+                <span class="switch-track"></span>
+              </label>
+              <span id="wifiBadge" class="badge grey">Inconnu</span>
+            </div>
+          </div>
+
+          <dl>
+            <dt>SSID</dt><dd id="wifiSsid">—</dd>
+            <dt>Diffusion</dt><dd id="wifiHidden">—</dd>
+            <dt>Canal / pays</dt><dd id="wifiRadio">—</dd>
+            <dt>Adresse AP</dt><dd id="wifiAddress">—</dd>
+            <dt>Plage DHCP</dt><dd id="wifiDhcp">—</dd>
+            <dt>Mot de passe</dt><dd id="wifiPassphrase">—</dd>
+            <dt>Ownership</dt><dd id="wifiOwnership">—</dd>
+          </dl>
+
+          <div class="services">
+            <div class="service"><div class="service-name">systemd-networkd</div><div id="networkdState" class="service-state">—</div></div>
+            <div class="service"><div class="service-name">hostapd</div><div id="hostapdState" class="service-state">—</div></div>
+            <div class="service"><div class="service-name">dnsmasq</div><div id="dnsmasqState" class="service-state">—</div></div>
+          </div>
+
+          <details class="config-panel">
+            <summary>Modifier la configuration Wi-Fi</summary>
+            <form id="wifiConfigForm">
+              <div class="form-grid">
+                <div class="field"><label for="configSsid">SSID</label><input id="configSsid" maxlength="32" required /></div>
+                <div class="field"><label for="configHidden">Visibilité</label><select id="configHidden"><option value="false">SSID visible</option><option value="true">SSID caché</option></select></div>
+                <div class="field full"><label for="configPassphrase">Mot de passe WPA2</label><input id="configPassphrase" type="password" minlength="8" maxlength="63" required autocomplete="new-password" placeholder="8 à 63 caractères" /></div>
+                <div class="field"><label for="configChannel">Canal</label><input id="configChannel" type="number" min="1" max="13" required /></div>
+                <div class="field"><label for="configCountry">Pays</label><input id="configCountry" maxlength="2" required /></div>
+                <div class="field"><label for="configAddress">Adresse AP / préfixe</label><input id="configAddress" placeholder="10.0.0.1/24" required /></div>
+                <div class="field"><label for="configLease">Bail DHCP</label><input id="configLease" placeholder="12h" required /></div>
+                <div class="field"><label for="configDhcpStart">Début DHCP</label><input id="configDhcpStart" required /></div>
+                <div class="field"><label for="configDhcpEnd">Fin DHCP</label><input id="configDhcpEnd" required /></div>
+                <div class="field full"><label for="configDns">DNS clients, séparés par des virgules</label><input id="configDns" placeholder="8.8.8.8" required /></div>
+              </div>
+              <p class="form-note">Le mot de passe n’est jamais relu par l’API. Il doit être saisi à chaque application.</p>
+              <div class="form-actions"><button id="saveWifiConfig" class="primary" type="submit">Appliquer la configuration</button></div>
+            </form>
+          </details>
+
+          <div class="readonly">Les actions Wi-Fi sont exécutées par le helper privilégié limité. La configuration détaillée reste protégée.</div>
+        </article>
+
+        <article class="card wide">
+          <div class="card-head">
+            <h2>Diagnostics</h2>
+            <span id="diagnosticBadge" class="badge grey">0</span>
+          </div>
+          <ul id="diagnostics" class="diagnostics"><li class="empty">Aucun diagnostic chargé.</li></ul>
+          <details>
+            <summary>Détails techniques JSON</summary>
+            <pre id="raw">Chargement…</pre>
+          </details>
+        </article>
+      </section>
+    </main>
+
+    <script>
+      "use strict";
+
+      const $ = (id) => document.getElementById(id);
+      const API_BASE = location.pathname.startsWith("/network/") ? "/network" : "";
+      const text = (id, value, fallback = "—") => {
+        $(id).textContent = value === null || value === undefined || value === "" ? fallback : String(value);
+      };
+      const setBadge = (id, label, color) => {
+        const badge = $(id);
+        badge.textContent = label;
+        badge.className = `badge ${color}`;
+      };
+      const yesNo = (value) => (value ? "Oui" : "Non");
+      const addresses = (role) => role?.addresses?.length ? role.addresses.join(", ") : "Aucune";
+      let wifiActionBusy = false;
+
+      function toggleWiredFields(prefix) {
+        const staticMode = $(`${prefix}Mode`).value === "static";
+        $(`${prefix}Form`).querySelectorAll(".wired-static").forEach((field) => {
+          field.style.display = staticMode ? "block" : "none";
+        });
+      }
+
+      function renderRole(prefix, role, type) {
+        if (!role) {
+          text(`${prefix}Technical`, "Rôle non résolu");
+          setBadge(`${prefix}Badge`, "Absent", "orange");
+          return;
+        }
+        const connected = role.link?.carrier || role.networkManager?.state === "connected";
+        setBadge(`${prefix}Badge`, connected ? "Connecté" : "Déconnecté", connected ? "green" : "grey");
+        text(`${prefix}Technical`, [role.ifname, role.driver, role.bus].filter(Boolean).join(" · "));
+        text(`${prefix}Ifname`, role.ifname);
+        text(`${prefix}Addresses`, addresses(role));
+        text(`${prefix}Connection`, role.networkManager?.connection || "Aucun profil actif");
+        text(`${prefix}Route`, yesNo(role.defaultRoute));
+
+        if (type === "control") {
+          text("controlLink", role.link?.carrier ? "Actif" : "Sans lien");
+          text("controlConfidence", role.confidence || "—");
+        } else {
+          text("externalGateway", role.gateway || "Aucune");
+          text("externalHardware", [role.vendor, role.model].filter(Boolean).join(" ") || role.driver);
+        }
+
+        const form = $(`${prefix}Form`);
+        if (!form.contains(document.activeElement)) {
+          $(`${prefix}Address`).value = role.addresses?.[0] || "";
+          if (prefix === "external") $("externalGatewayInput").value = role.gateway || "";
+        }
+        toggleWiredFields(prefix);
+      }
+
+      function wifiBadge(state) {
+        const styles = {
+          ON: ["Activé", "green"],
+          OFF: ["Désactivé", "grey"],
+          CONFIGURED_INACTIVE: ["Configuré, inactif", "orange"],
+          DEGRADED: ["Dégradé", "red"],
+        };
+        return styles[state] || [state || "Inconnu", "grey"];
+      }
+
+      function serviceLabel(service) {
+        if (!service) return "Inconnu";
+        return `${service.activeState || "unknown"} · ${service.enabledState || "unknown"}`;
+      }
+
+      function renderWifi(wifi) {
+        const [label, color] = wifiBadge(wifi?.state);
+        setBadge("wifiBadge", label, color);
+        const toggle = $("wifiToggle");
+        toggle.checked = wifi?.state === "ON";
+        toggle.disabled = wifiActionBusy;
+        text("wifiSwitchLabel", wifiActionBusy ? "Application…" : toggle.checked ? "Activé" : "Désactivé");
+        text("wifiTechnical", wifi?.ifname || "wlan0");
+        text("wifiSsid", wifi?.config?.ssid || "Non configuré");
+        text("wifiHidden", wifi?.config?.hidden ? "SSID caché" : "SSID visible");
+        text("wifiRadio", [wifi?.config?.channel && `canal ${wifi.config.channel}`, wifi?.config?.country].filter(Boolean).join(" · "));
+        text("wifiAddress", wifi?.config?.apAddress);
+        text("wifiDhcp", wifi?.config?.dhcpStart && wifi?.config?.dhcpEnd ? `${wifi.config.dhcpStart} → ${wifi.config.dhcpEnd} · ${wifi.config.dhcpLease || "—"}` : "Non configurée");
+        text("wifiPassphrase", wifi?.config?.passphraseConfigured ? "Configuré" : "Absent");
+        text("wifiOwnership", wifi?.ownership?.valid ? "Correct — hors NetworkManager" : "À vérifier");
+        text("networkdState", serviceLabel(wifi?.services?.networkd));
+        text("hostapdState", serviceLabel(wifi?.services?.hostapd));
+        text("dnsmasqState", serviceLabel(wifi?.services?.dnsmasq));
+
+        const form = $("wifiConfigForm");
+        if (!form.contains(document.activeElement)) {
+          $("configSsid").value = wifi?.config?.ssid || "";
+          $("configHidden").value = String(Boolean(wifi?.config?.hidden));
+          $("configChannel").value = wifi?.config?.channel || 7;
+          $("configCountry").value = wifi?.config?.country || "FR";
+          $("configAddress").value = wifi?.config?.apAddress || "10.0.0.1/24";
+          $("configDhcpStart").value = wifi?.config?.dhcpStart || "10.0.0.50";
+          $("configDhcpEnd").value = wifi?.config?.dhcpEnd || "10.0.0.60";
+          $("configLease").value = wifi?.config?.dhcpLease || "12h";
+          $("configDns").value = (wifi?.config?.clientDns || ["8.8.8.8"]).join(",");
+        }
+      }
+
+      function renderDiagnostics(items) {
+        const list = $("diagnostics");
+        list.replaceChildren();
+        const diagnostics = Array.isArray(items) ? items : [];
+        setBadge("diagnosticBadge", String(diagnostics.length), diagnostics.length ? "orange" : "green");
+        if (!diagnostics.length) {
+          const empty = document.createElement("li");
+          empty.className = "empty";
+          empty.textContent = "Aucune incohérence détectée.";
+          list.appendChild(empty);
+          return;
+        }
+        for (const item of diagnostics) {
+          const li = document.createElement("li");
+          const code = document.createElement("div");
+          const message = document.createElement("div");
+          code.className = "diagnostic-code";
+          message.className = "diagnostic-message";
+          code.textContent = item.code || "DIAGNOSTIC";
+          message.textContent = item.message || "Anomalie détectée";
+          li.append(code, message);
+          list.appendChild(li);
+        }
+      }
+
+      async function loadStatus() {
+        const button = $("refresh");
+        button.disabled = true;
+        $("banner").className = "banner";
+        text("bannerTitle", "Chargement du statut…");
+        text("bannerDetail", "Interrogation de l’API locale");
+        setBadge("globalBadge", "Attente", "grey");
+
+        try {
+          const response = await fetch(API_BASE + "/api/network/status", { cache: "no-store" });
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data?.error?.message || data?.error || `HTTP ${response.status}`);
+
+          text("hostname", data.hostname || "MLC Companion");
+          renderRole("control", data.wired?.controlLan, "control");
+          renderRole("external", data.wired?.externalAccess, "external");
+          renderWifi(data.wifiLocal);
+
+          const diagnostics = [
+            ...(data.wired?.diagnostics || []),
+            ...(data.wifiLocal?.diagnostics || []),
+          ];
+          renderDiagnostics(diagnostics);
+          $("raw").textContent = JSON.stringify(data, null, 2);
+
+          const healthy = data.wired?.mappingState === "resolved" && data.wifiLocal?.state === "ON" && diagnostics.length === 0;
+          $("banner").className = `banner ${healthy ? "success" : "error"}`;
+          text("bannerTitle", healthy ? "Réseau opérationnel" : "Réseau à vérifier");
+          text("bannerDetail", `Mapping ${data.wired?.mappingState || "inconnu"} · mise à jour ${new Date(data.generatedAt || Date.now()).toLocaleTimeString("fr-FR")}`);
+          setBadge("globalBadge", healthy ? "OK" : "Attention", healthy ? "green" : "orange");
+        } catch (error) {
+          $("banner").className = "banner error";
+          text("bannerTitle", "Impossible de charger le statut");
+          text("bannerDetail", error.message);
+          setBadge("globalBadge", "Erreur", "red");
+          $("raw").textContent = String(error.stack || error);
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      async function applyWiredConfig(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const role = form.dataset.role;
+        const prefix = role === "controlLan" ? "control" : "external";
+        if (role === "externalAccess" && !window.confirm("Modifier l’accès extérieur peut interrompre cette connexion. Continuer ?")) return;
+
+        const body = {
+          mode: $(`${prefix}Mode`).value,
+          address: $(`${prefix}Address`).value,
+          gateway: $(`${prefix}GatewayInput` || `${prefix}Gateway`).value,
+          dns: $(`${prefix}Dns`).value,
+        };
+
+        try {
+          const response = await fetch(`${API_BASE}/api/network/wired/config`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...body, role }),
+          });
+          const result = await response.json();
+
+          if (!response.ok || !result.ok) {
+            const msg = result.error?.message || result.error || "Échec de la configuration";
+            $(`${prefix}Banner`).textContent = msg;
+            return;
+          }
+
+          await loadStatus();
+        } catch (error) {
+          $(`${prefix}Banner`).textContent = error.message;
+        }
+      }
+
+      async function applyWifiConfig(event) {
+        event.preventDefault();
+        const body = {
+          ssid: $("configSsid").value,
+          hidden: $("configHidden").value === "true",
+          passphrase: $("configPassphrase").value,
+          channel: Number($("configChannel").value),
+          country: $("configCountry").value,
+          apAddress: $("configAddress").value,
+          dhcp: {
+            start: $("configDhcpStart").value,
+            end: $("configDhcpEnd").value,
+            lease: $("configLease").value,
+          },
+          clientDns: $("configDns").value.split(",").map(s => s.trim()),
+        };
+
+        try {
+          const response = await fetch(API_BASE + "/api/network/wifi-local/config", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          if (response.ok) {
+            await loadStatus();
+          } else {
+            const result = await response.json();
+            alert(result.error?.message || "Échec configuration Wi-Fi");
+          }
+        } catch (error) {
+          alert(error.message);
+        }
+      }
+
+      $("refresh").addEventListener("click", loadStatus);
+      $("controlForm").addEventListener("submit", applyWiredConfig);
+      $("externalForm").addEventListener("submit", applyWiredConfig);
+      $("wifiConfigForm").addEventListener("submit", applyWifiConfig);
+      $("wifiToggle").addEventListener("change", async () => {
+        const action = $("wifiToggle").checked ? "enable" : "disable";
+        try {
+          const response = await fetch(`${API_BASE}/api/network/wifi-local/${action}`, { method: "POST" });
+          if (response.ok) {
+            await loadStatus();
+          }
+        } catch (error) {
+          $("wifiToggle").checked = !$("wifiToggle").checked;
+        }
+      });
+
+      loadStatus();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sécurité — MLC Companion</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #08090a;
+        --panel: #0f1011;
+        --surface: #191a1b;
+        --surface-hover: #23252a;
+        --border: rgba(255, 255, 255, .08);
+        --border-subtle: rgba(255, 255, 255, .05);
+        --text: #f7f8f8;
+        --muted: #8a8f98;
+        --subtle: #62666d;
+        --accent: #7170ff;
+        --accent-strong: #5e6ad2;
+        --green: #10b981;
+        --orange: #f59e0b;
+        --red: #fb7185;
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-feature-settings: "cv01", "ss03"; }
+      main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; padding: 34px 0 56px; }
+      header { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+      h1 { margin: 0 0 6px; font-size: clamp(27px, 4vw, 38px); font-weight: 590; letter-spacing: -.7px; }
+      h2, h3 { margin: 0; font-weight: 590; letter-spacing: -.18px; }
+      h2 { font-size: 18px; } h3 { font-size: 15px; }
+      .subtitle, .helper { color: var(--muted); font-size: 13px; line-height: 1.55; }
+      .eyebrow { color: var(--accent); font-size: 11px; font-weight: 590; letter-spacing: .08em; text-transform: uppercase; }
+
+      button { border: 1px solid var(--border); border-radius: 7px; background: rgba(255,255,255,.03); color: var(--text); padding: 9px 12px; font: inherit; font-size: 13px; font-weight: 510; cursor: pointer; transition: background .15s, border-color .15s; }
+      button:hover { border-color: rgba(113,112,255,.75); background: rgba(255,255,255,.07); }
+      button.primary { background: var(--accent-strong); border-color: var(--accent); }
+      button.primary:hover { background: var(--accent); }
+      button.danger { color: #fecdd3; border-color: rgba(251,113,133,.35); background: rgba(251,113,133,.08); }
+      button.compact { padding: 6px 9px; font-size: 12px; }
+      button:disabled { cursor: not-allowed; opacity: .5; }
+
+      .card, .panel { border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,.02); }
+      .card { padding: 20px; margin-bottom: 16px; }
+      .panel { padding: 18px; }
+      .card-head, .section-head, .network-head, .rule-entry { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+      .card-head { margin-bottom: 16px; }
+      .section-head { margin-bottom: 14px; }
+
+      .field { min-width: 0; }
+      .field.full { grid-column: 1 / -1; }
+      .field label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 590; }
+      .field input, .field select { width: 100%; min-height: 40px; border: 1px solid var(--border); border-radius: 7px; background: rgba(0,0,0,.18); color: var(--text); padding: 9px 10px; font: inherit; font-size: 13px; }
+      .field input:focus, .field select:focus { outline: 2px solid rgba(113,112,255,.3); border-color: var(--accent); }
+
+      .badge, .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; min-height: 25px; padding: 4px 9px; color: var(--muted); background: rgba(255,255,255,.03); font-size: 11px; font-weight: 590; }
+      .badge.green, .chip.allow { color: #6ee7b7; border-color: rgba(16,185,129,.35); background: rgba(16,185,129,.09); }
+      .badge.grey { color: var(--muted); }
+      .chip.deny { color: #fda4af; border-color: rgba(251,113,133,.35); background: rgba(251,113,133,.08); }
+      .chip.protocol { color: #c4b5fd; }
+
+      .firewall-workspace { margin-top: 26px; border-top: 1px solid var(--border-subtle); padding-top: 26px; }
+      .overview-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, .9fr); gap: 16px; margin-bottom: 16px; }
+      .status-row { display: flex; align-items: center; gap: 12px; margin: 14px 0 9px; }
+      .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 4px rgba(255,255,255,.04); }
+      .status-dot.active { background: var(--green); box-shadow: 0 0 0 4px rgba(16,185,129,.12); }
+      .policy-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .firewall-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+      .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+      .network-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+      .network-card { border: 1px solid var(--border); border-radius: 10px; background: rgba(0,0,0,.12); overflow: hidden; }
+      .network-head { padding: 14px 15px; border-bottom: 1px solid var(--border-subtle); }
+      .network-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+      .network-ifname { color: var(--text); font-weight: 590; }
+      .network-role { color: var(--muted); font-size: 12px; }
+      .rule-count { color: var(--subtle); font-size: 12px; }
+      .network-body { padding: 14px 15px; }
+      .preset-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+      .preset { padding: 6px 8px; font-size: 11px; color: #d0d6e0; }
+      .preset.active { border-color: var(--accent); background: rgba(113,112,255,.14); color: #e5e7ff; }
+      .rule-composer { display: grid; grid-template-columns: minmax(0, 1.3fr) 86px 82px 92px; gap: 8px; }
+      .rule-composer .field label { font-size: 10px; margin-bottom: 4px; }
+      .rule-composer .field input, .rule-composer .field select { min-height: 36px; padding: 7px 8px; font-size: 12px; }
+      .rule-composer .source { grid-column: span 2; }
+      .rule-composer button { align-self: end; min-height: 36px; padding: 7px 8px; }
+      .quick-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+      .rule-list { display: grid; gap: 7px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; margin-top: 14px; padding-right: 4px; }
+      .rule-empty { color: var(--subtle); padding: 9px 0 2px; font-size: 12px; }
+      .rule-entry { padding: 10px; border: 1px solid var(--border-subtle); border-radius: 8px; background: rgba(255,255,255,.025); align-items: flex-start; }
+      .rule-meta { min-width: 0; display: grid; gap: 6px; }
+      .rule-raw { overflow-wrap: anywhere; color: #d0d6e0; font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; line-height: 1.4; }
+      .rule-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+      .notice { display: none; margin: 14px 0 0; padding: 10px 11px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); font-size: 12px; }
+      .notice.success { display: block; color: #6ee7b7; border-color: rgba(16,185,129,.35); background: rgba(16,185,129,.08); }
+      .notice.error { display: block; color: #fda4af; border-color: rgba(251,113,133,.35); background: rgba(251,113,133,.08); }
+      .tech { margin-top: 4px; color: var(--muted); font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; }
+      details.account-settings { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
+      details.account-settings summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 590; }
+      details.account-settings[open] summary { margin-bottom: 16px; color: var(--text); }
+      details.danger-zone { margin-top: 12px; color: var(--muted); font-size: 12px; }
+      details.danger-zone summary { cursor: pointer; }
+      .danger-zone .quick-actions { margin-top: 9px; }
+
+      @media (max-width: 760px) {
+        main { width: min(100% - 24px, 1180px); padding-top: 20px; }
+        header { display: block; }
+        .overview-grid, .network-grid { grid-template-columns: 1fr; }
+        .rule-composer { grid-template-columns: 1fr 82px 80px; }
+        .rule-composer .source { grid-column: span 3; }
+        .rule-composer button { grid-column: span 3; }
+      }
+      @media (max-width: 430px) { .card, .panel { padding: 14px; } .rule-composer { grid-template-columns: 1fr 1fr; } .rule-composer .source, .rule-composer button { grid-column: span 2; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Sécurité MLC Companion</h1>
+        <p class="subtitle">Authentification et firewall réseau</p>
+      </header>
+
+      <!-- Login View -->
+      <section id="loginView" class="card">
+        <div class="card-head">
+          <h2>Connexion</h2>
+        </div>
+        <form id="loginForm">
+          <div class="field full"><label for="username">Identifiant</label><input id="username" required /></div>
+          <div class="field full"><label for="password">Mot de passe</label><input id="password" type="password" required /></div>
+          <div style="margin-top: 14px; text-align: right;">
+            <button class="primary" type="submit">Se connecter</button>
+          </div>
+        </form>
+        <pre id="loginError" class="tech" style="margin-top: 12px; color: var(--red);"></pre>
+      </section>
+
+      <!-- Main View -->
+      <section id="mainView" class="card" style="display: none;">
+        <div class="card-head">
+          <h2>Bienvenue, <span id="userDisplay"></span></h2>
+          <button id="logoutBtn" type="button">Déconnexion</button>
+        </div>
+
+        <details class="account-settings">
+          <summary>Compte Security : modifier l’identifiant ou le mot de passe</summary>
+
+          <!-- Password Change -->
+        <div class="card-head" style="margin-top: 20px;"><h2>Changer le mot de passe</h2></div>
+        <form id="passwordForm">
+          <div class="field full"><label for="currentPassword">Mot de passe actuel</label><input id="currentPassword" type="password" required /></div>
+          <div class="field full"><label for="newPassword">Nouveau mot de passe</label><input id="newPassword" type="password" minlength="12" required /></div>
+          <div class="field full"><label for="confirmPassword">Confirmation</label><input id="confirmPassword" type="password" minlength="12" required /></div>
+          <div style="margin-top: 14px; text-align: right;">
+            <button class="primary" type="submit">Changer</button>
+          </div>
+        </form>
+        <pre id="pwError" class="tech" style="margin-top: 12px; color: var(--red);"></pre>
+        <pre id="pwSuccess" class="tech" style="margin-top: 12px; color: var(--green);"></pre>
+
+        <!-- Login Change -->
+        <div class="card-head" style="margin-top: 20px;"><h2>Changer l'identifiant</h2></div>
+        <form id="loginChangeForm">
+          <div class="field full"><label for="newLogin">Nouvel identifiant</label><input id="newLogin" required /></div>
+          <div class="field full"><label for="loginCurrentPassword">Mot de passe actuel</label><input id="loginCurrentPassword" type="password" required /></div>
+          <div style="margin-top: 14px; text-align: right;">
+            <button class="primary" type="submit">Changer</button>
+          </div>
+        </form>
+        <pre id="loginChangeMsg" class="tech" style="margin-top: 12px;"></pre>
+        </details>
+
+        <!-- Firewall workspace -->
+        <section class="firewall-workspace" aria-labelledby="firewallTitle">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">Firewall UFW</div>
+              <h2 id="firewallTitle">Règles et accès réseau</h2>
+            </div>
+            <button id="refreshFirewall" class="compact" type="button">Actualiser</button>
+          </div>
+
+          <div class="overview-grid">
+            <section class="panel" aria-label="État du firewall">
+              <div class="eyebrow">Vue d’ensemble</div>
+              <div class="status-row">
+                <span id="fwStatusDot" class="status-dot" aria-hidden="true"></span>
+                <div><h3 id="fwStatusTitle">Chargement du firewall…</h3><div id="fwStatusDescription" class="helper">Lecture de l’état UFW.</div></div>
+              </div>
+              <details>
+                <summary class="tech">Voir la sortie UFW détaillée</summary>
+                <pre id="fwOutput" class="tech" style="max-height: 180px; overflow: auto;"></pre>
+              </details>
+            </section>
+
+            <section class="panel" aria-label="Politique de test">
+              <div class="eyebrow">Politique de test</div>
+              <h3 style="margin-top: 6px;">Full open</h3>
+              <p class="helper">Autorise le trafic entrant et sortant par défaut. Cette action ne crée aucune règle par réseau.</p>
+              <div class="policy-actions">
+                <button id="applyFullOpenPolicy" class="danger" type="button">Appliquer full open</button>
+              </div>
+            </section>
+          </div>
+
+          <section class="panel firewall-layout" aria-labelledby="networkRulesTitle">
+            <div class="toolbar">
+              <div>
+                <div class="eyebrow">Configuration</div>
+                <h3 id="networkRulesTitle">Règles appliquées par réseau</h3>
+              </div>
+              <span id="fwRuleSummary" class="badge grey">Chargement des règles…</span>
+            </div>
+            <div id="fwNotice" class="notice" role="status"></div>
+            <div id="fwInterfaces" class="network-grid"></div>
+          </section>
+        </section>
+      </section>
+    </main>
+
+    <script>
+      "use strict";
+
+      const $ = (id) => document.getElementById(id);
+      const API_BASE = location.pathname.startsWith("/security/") ? "/security" : "";
+
+      $("loginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const username = $("username").value;
+        const password = $("password").value;
+
+        try {
+          const res = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password }),
+          });
+          const data = await res.json();
+
+          if (res.ok && data.ok) {
+            $("loginView").style.display = "none";
+            $("mainView").style.display = "block";
+            $("userDisplay").textContent = data.username;
+            await refreshFirewall();
+          } else {
+            $("loginError").textContent = data.error?.message || "Erreur connexion";
+          }
+        } catch (err) {
+          $("loginError").textContent = err.message;
+        }
+      });
+
+      $("logoutBtn").addEventListener("click", async () => {
+        await fetch(API_BASE + "/api/auth/logout", { method: "POST" });
+        $("mainView").style.display = "none";
+        $("loginView").style.display = "block";
+        $("username").value = "";
+        $("password").value = "";
+      });
+
+      $("passwordForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const current = $("currentPassword").value;
+        const newPw = $("newPassword").value;
+        const confirm = $("confirmPassword").value;
+        $("pwError").textContent = "";
+        $("pwSuccess").textContent = "";
+
+        if (newPw !== confirm) {
+          $("pwError").textContent = "Les mots de passe ne correspondent pas";
+          return;
+        }
+
+        try {
+          const res = await fetch(API_BASE + "/api/auth/change-password", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ currentPassword: current, newPassword: newPw, confirmPassword: confirm }),
+          });
+          const data = await res.json();
+
+          if (res.ok && data.ok) {
+            $("pwSuccess").textContent = data.message;
+          } else {
+            $("pwError").textContent = data.error?.message || "Erreur changement";
+          }
+        } catch (err) {
+          $("pwError").textContent = err.message;
+        }
+      });
+
+      $("loginChangeForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const newLogin = $("newLogin").value;
+        const password = $("loginCurrentPassword").value;
+
+        try {
+          const res = await fetch(API_BASE + "/api/auth/change-login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ newLogin, currentPassword: password }),
+          });
+          const data = await res.json();
+
+          if (res.ok && data.ok) {
+            $("loginChangeMsg").textContent = data.message;
+            $("userDisplay").textContent = newLogin;
+          } else {
+            $("loginChangeMsg").textContent = data.error?.message || "Erreur";
+          }
+        } catch (err) {
+          $("loginChangeMsg").textContent = err.message;
+        }
+      });
+
+      const RULE_PRESETS = {
+        ssh: { label: "SSH", port: "22", proto: "tcp", help: "Administration SSH" },
+        servercom: { label: "ServerCOM", port: "3000", proto: "tcp", help: "Manager HTTP + WebSocket" },
+        security: { label: "Security", port: "3150", proto: "tcp", help: "Interface Security" },
+        companion: { label: "Companion", port: "8000", proto: "tcp", help: "Interface Companion" },
+        satellite: { label: "Satellite", port: "", proto: "tcp", help: "Satellite TCP : renseigner le port confirmé" },
+        http: { label: "HTTP", port: "80", proto: "tcp", help: "HTTP standard" },
+        https: { label: "HTTPS", port: "443", proto: "tcp", help: "HTTPS standard" },
+        websocket: { label: "WebSocket", port: "3000", proto: "tcp", help: "WebSocket ServerCOM" },
+        osc: { label: "OSC", port: "8000", proto: "udp", help: "Convention OSC UDP" },
+      };
+
+      $("refreshFirewall").addEventListener("click", () => refreshFirewall());
+
+      $("applyFullOpenPolicy").addEventListener("click", async () => {
+        if (!confirm("Appliquer la politique full open et activer UFW ?")) return;
+        try {
+          const res = await fetch(API_BASE + "/api/firewall/base-policy", { method: "POST" });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error?.message || "Échec de la politique Firewall");
+          flashFirewallNotice("success", "Politique full open appliquée.");
+          await refreshFirewall();
+        } catch (err) {
+          flashFirewallNotice("error", err.message);
+        }
+      });
+
+      function flashFirewallNotice(kind, message) {
+        const notice = $("fwNotice");
+        notice.className = `notice ${kind}`;
+        notice.textContent = message;
+      }
+
+      async function refreshFirewall() {
+        $("fwRuleSummary").textContent = "Actualisation…";
+        await loadFwStatus();
+        await loadFwInterfaces();
+        await loadFwRules();
+      }
+
+      async function loadFwStatus() {
+        const title = $("fwStatusTitle");
+        const description = $("fwStatusDescription");
+        const dot = $("fwStatusDot");
+        title.textContent = "Chargement du firewall…";
+        description.textContent = "Lecture de l’état UFW.";
+        dot.classList.remove("active");
+        try {
+          const res = await fetch(API_BASE + "/api/firewall/status");
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error?.message || "État UFW indisponible");
+          const labels = { active: "Firewall actif", inactive: "Firewall inactif", unknown: "État UFW indéterminé" };
+          title.textContent = labels[data.status] || labels.unknown;
+          description.textContent = data.status === "active"
+            ? "Les règles affichées ci-dessous sont appliquées par UFW."
+            : "Aucune règle ne doit être considérée active tant que UFW est inactif.";
+          dot.classList.toggle("active", data.status === "active");
+          $("fwOutput").textContent = data.output || "UFW non configuré";
+        } catch (err) {
+          title.textContent = "Erreur de lecture UFW";
+          description.textContent = err.message;
+          $("fwOutput").textContent = "";
+        }
+      }
+
+      async function loadFwInterfaces() {
+        try {
+          const res = await fetch(API_BASE + "/api/firewall/interfaces");
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error?.message || "Interfaces réseau indisponibles");
+          window.fwInterfacesCache = data.interfaces || [];
+          renderFwInterfaces();
+        } catch (err) {
+          window.fwInterfacesCache = [];
+          renderFwInterfaces(err.message);
+        }
+      }
+
+      async function loadFwRules() {
+        try {
+          const res = await fetch(API_BASE + "/api/firewall/rules");
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error?.message || "Règles UFW indisponibles");
+          window.fwRulesCache = data.rules || [];
+          renderFwInterfaces();
+        } catch (err) {
+          window.fwRulesCache = [];
+          renderFwInterfaces(err.message);
+        }
+      }
+
+      function ruleKey(rule) {
+        return rule.interface || "__global__";
+      }
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[char]);
+      }
+
+      function renderFwInterfaces(errorMessage = "") {
+        const container = $("fwInterfaces");
+        const interfaces = window.fwInterfacesCache || [];
+        const rules = window.fwRulesCache || [];
+        if (!interfaces.length) {
+          container.textContent = errorMessage || "Aucune interface Linux résolue : contrôles firewall désactivés.";
+          $("fwRuleSummary").textContent = "Interfaces indisponibles";
+          return;
+        }
+
+        const grouped = rules.reduce((byInterface, rule) => {
+          const key = ruleKey(rule);
+          (byInterface[key] ||= []).push(rule);
+          return byInterface;
+        }, {});
+        const cards = [...interfaces];
+        if (grouped.__global__?.length) cards.push({ ifname: "__global__", label: "Règles sans interface", role: "UFW global" });
+        container.innerHTML = cards.map((network) => renderNetworkCard(network, grouped[network.ifname] || [])).join("");
+        const assigned = rules.filter((rule) => rule.interface).length;
+        $("fwRuleSummary").textContent = `${rules.length} règle${rules.length > 1 ? "s" : ""} · ${assigned} rattachée${assigned > 1 ? "s" : ""} à un réseau`;
+      }
+
+      function renderNetworkCard({ ifname, label, role }, rules) {
+        const isGlobal = ifname === "__global__";
+        const name = escapeHtml(label || ifname);
+        const roleLabel = escapeHtml(role || ifname);
+        const ruleMarkup = rules.length
+          ? rules.map(renderRule).join("")
+          : '<div class="rule-empty">Aucune règle appliquée sur ce réseau.</div>';
+        const composer = isGlobal ? "" : `
+          <div class="eyebrow" style="margin-top: 14px;">Ajouter une règle</div>
+          <div id="presets-${ifname}" class="preset-grid">${Object.entries(RULE_PRESETS).map(([key, preset]) => `<button type="button" class="preset" title="${preset.help}" onclick="applyPreset('${ifname}', '${key}')">${preset.label} · ${preset.port ? `${preset.port}/` : ""}${preset.proto.toUpperCase()}</button>`).join("")}</div>
+          <div class="rule-composer">
+            <div class="field source"><label for="ip-${ifname}">Source IP/CIDR (optionnel)</label><input type="text" id="ip-${ifname}" placeholder="Toutes les sources" /></div>
+            <div class="field"><label for="port-${ifname}">Port</label><input type="number" id="port-${ifname}" min="1" max="65535" placeholder="Port" /></div>
+            <div class="field"><label for="proto-${ifname}">Protocole</label><select id="proto-${ifname}"><option value="tcp">TCP</option><option value="udp">UDP</option></select></div>
+            <div class="field"><label for="action-${ifname}">Action</label><select id="action-${ifname}"><option value="allow">Autoriser</option><option value="deny">Interdire</option></select></div>
+            <button class="primary" type="button" onclick="addFwRule('${ifname}')">Ajouter</button>
+          </div>
+          <div class="quick-actions"><button class="compact" type="button" onclick="applyFwRule('${ifname}', 'allow-ssh')">Autoriser SSH</button></div>
+          <details class="danger-zone"><summary>Actions à risque</summary><div class="quick-actions"><button class="danger compact" type="button" onclick="applyFwRule('${ifname}', 'deny-all')">Bloquer tout sur ${escapeHtml(ifname)}</button></div></details>`;
+        return `
+          <article class="network-card" data-iface="${escapeHtml(ifname)}">
+            <div class="network-head"><div class="network-name"><span class="network-ifname">${name}</span><span class="network-role">${roleLabel}</span></div><span class="rule-count">${rules.length} règle${rules.length > 1 ? "s" : ""}</span></div>
+            <div class="network-body">${composer}<div class="rule-list">${ruleMarkup}</div></div>
+          </article>`;
+      }
+
+      function renderRule(rule) {
+        const proto = /\b(udp|tcp)\b/i.exec(rule.raw)?.[1]?.toUpperCase() || "UFW";
+        const action = rule.action === "deny" ? "Interdire" : "Autoriser";
+        return `<div class="rule-entry"><div class="rule-meta"><div class="rule-tags"><span class="chip ${rule.action === "deny" ? "deny" : "allow"}">${action}</span><span class="chip protocol">${proto}</span><span class="chip">#${escapeHtml(rule.id)}</span></div><div class="rule-raw">${escapeHtml(rule.raw)}</div></div><button class="danger compact" type="button" onclick="removeFwRule('${escapeHtml(rule.id)}')">Supprimer</button></div>`;
+      }
+
+      window.applyPreset = (iface, presetKey) => {
+        const preset = RULE_PRESETS[presetKey];
+        if (!preset) return;
+        $(`port-${iface}`).value = preset.port;
+        $(`proto-${iface}`).value = preset.proto;
+        document.querySelectorAll(`#presets-${iface} .preset`).forEach((button) => button.classList.toggle("active", button.textContent.startsWith(preset.label)));
+        flashFirewallNotice("success", preset.port
+          ? `${preset.label} prérempli : ${preset.port}/${preset.proto.toUpperCase()}. Ajoute explicitement la règle pour l’appliquer.`
+          : `${preset.label} prérempli : protocole ${preset.proto.toUpperCase()}. Renseigne le port avant d’ajouter la règle.`);
+      };
+
+      window.applyFwRule = async (iface, action) => {
+        const message = action === "deny-all" ? `Bloquer tout le trafic entrant sur ${iface} ?` : `Autoriser SSH sur ${iface} ?`;
+        if (!confirm(message)) return;
+        try {
+          const res = await fetch(API_BASE + "/api/firewall/interface-control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ interfaceName: iface, action }) });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error?.message || "Échec de la règle rapide");
+          flashFirewallNotice("success", "Règle rapide appliquée.");
+          await refreshFirewall();
+        } catch (err) {
+          flashFirewallNotice("error", err.message);
+        }
+      };
+
+      window.addFwRule = async (iface) => {
+        const ip = $(`ip-${iface}`).value.trim() || null;
+        const port = $(`port-${iface}`).value || null;
+        const proto = port ? $(`proto-${iface}`).value : null;
+        const action = $(`action-${iface}`).value;
+        if (!port && !ip) {
+          flashFirewallNotice("error", "Saisis au minimum une adresse IP/CIDR ou un port.");
+          return;
+        }
+        try {
+          const res = await fetch(API_BASE + "/api/firewall/rule", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ interfaceName: iface, ip, port, proto, action }) });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error?.message || "Échec de l’ajout de règle");
+          flashFirewallNotice("success", "Règle ajoutée. La liste a été actualisée.");
+          await refreshFirewall();
+        } catch (err) {
+          flashFirewallNotice("error", err.message);
+        }
+      };
+
+      window.removeFwRule = async (ruleId) => {
+        if (!confirm(`Supprimer définitivement la règle UFW n°${ruleId} ?`)) return;
+        try {
+          const res = await fetch(`${API_BASE}/api/firewall/rule/${ruleId}`, { method: "DELETE" });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error?.message || "Échec de la suppression");
+          flashFirewallNotice("success", `Règle UFW n°${ruleId} supprimée.`);
+          await refreshFirewall();
+        } catch (err) {
+          flashFirewallNotice("error", err.message);
+        }
+      };
+
+      loadFwStatus();
+    </script>
+  </body>
+</html>
