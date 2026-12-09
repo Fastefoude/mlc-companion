@@ -502,7 +502,11 @@
         const body = {
           mode: $(`${prefix}Mode`).value,
           address: $(`${prefix}Address`).value,
-          gateway: $(`${prefix}GatewayInput` || `${prefix}Gateway`).value,
+          // BUGFIX 2026-12-09 : le || précédent portait sur deux CHAÎNES (toujours
+          // truthy) => querySelector("#controlGatewayInput") sur un champ inexistant
+          // => null.value => TypeError => la requête LAN ne partait jamais.
+          // Le repli doit être DANS le sélecteur.
+          gateway: ($(`${prefix}GatewayInput`) || $(`${prefix}Gateway`)).value,
           dns: $(`${prefix}Dns`).value,
         };
 

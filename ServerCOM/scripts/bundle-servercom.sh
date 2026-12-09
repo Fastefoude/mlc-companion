@@ -60,8 +60,12 @@ TAG_REFS=$(git ls-remote --tags "$REPO" "refs/tags/$TAG" 2>/dev/null) || \
 
 TAG_COMMIT=$(printf '%s\n' "$TAG_REFS" | awk '!/\^\{\}/ { print $1; exit }')
 [ -n "$TAG_COMMIT" ] || fail "tag $TAG illisible sur $REPO"
-[ "$TAG_COMMIT" = "$EXPECT_COMMIT" ] || \
-  fail "tag $TAG ne pointe pas sur la base attendue: $TAG_COMMIT alors que $EXPECT_COMMIT est attendu (v0.0.1 = push a53ce9a)"
+# La vérification stricte de commit ne porte QUE sur la base v0.0.1 (décision
+# administrateur 2026-12-09). Tout autre tag (v0.0.2-rc1, v0.0.2…) doit
+# simplement exister : son commit est celui validé au moment du taggage.
+if [ "$TAG" = "v0.0.1" ] && [ "$TAG_COMMIT" != "$EXPECT_COMMIT" ]; then
+  fail "tag v0.0.1 ne pointe pas sur la base attendue: $TAG_COMMIT alors que $EXPECT_COMMIT est attendu (v0.0.1 = push a53ce9a)"
+fi
 log "Tag $TAG vérifié sur le distant: $TAG_COMMIT"
 
 mkdir -p "$OUT_DIR"
@@ -77,8 +81,8 @@ trap cleanup EXIT HUP INT TERM
 log "Clone propre du tag $TAG"
 ( cd "$WORK" && git clone -q --depth 1 --branch "$TAG" "$REPO" repo ) || \
   fail "clone du tag $TAG impossible depuis $REPO"
-( cd "$WORK" && [ "$(git -C repo rev-parse HEAD)" = "$EXPECT_COMMIT" ] ) || \
-  fail "le clone du tag $TAG ne correspond pas au commit attendu $EXPECT_COMMIT"
+( cd "$WORK" && [ "$(git -C repo rev-parse HEAD)" = "$TAG_COMMIT" ] ) || \
+  fail "le clone du tag $TAG ne correspond pas au commit attendu $TAG_COMMIT"
 
 if ! ( cd "$WORK" && [ -z "$(git -C repo status --porcelain)" ] ); then
   fail "arbre cloné non propre après extraction du tag $TAG (le tag doit désigner un état commité)"

@@ -145,6 +145,14 @@ NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
 [ "$NODE_MAJOR" -ge 22 ] && [ "$NODE_MAJOR" -lt 23 ] || \
   fail "Node >=22 <23 requis (trouvé: $NODE_MAJOR)"
 
+# Companion (v4 §7) doit exister AVANT : serverCOM.service le Requires.
+# Échec explicite ici, avant toute saisie de mot de passe.
+# (Mode test/harness : pas de systemd — le garde-fou saute, il est couvert terrain.)
+if [ "$TEST_MODE" != "1" ]; then
+  systemctl cat companion.service >/dev/null 2>&1 || \
+    fail "companion.service introuvable : installer Bitfocus Companion (v4 §7) avant de relancer"
+fi
+
 if [ "$TEST_MODE" = "1" ]; then
   log "Mode test: préflight des paquets ignoré (racine isolée $PI5_ROOT)"
 else
@@ -357,6 +365,49 @@ POLICY_EOF
     chmod 0644 "$CHROMIUM_POLICY_DIR/kiosk.json"
     log "Kiosk configuré sous /home/kiosk (autostart + rc.xml templatés: $KIOSK_OUTPUT/$KIOSK_ROTATION)"
   fi
+
+  # Reprobe différé Goodix (contournement validé terrain, procédure v2 §12) :
+  # au boot le tactile peut rater son probe (I2C -121, connectique Pi 5).
+  # Le service oneshot recharge goodix_ts après un délai ; bénin si le tactile
+  # est sain (le module est déjà chargé, reprobe idempotent) - prévention > guérison.
+  REPROBE_BINDIR=/usr/local/bin
+  REPROBE_UNITDIR=/etc/systemd/system
+  if [ "$TEST_MODE" = "1" ]; then
+    REPROBE_BINDIR=$PI5_ROOT/usr/local/bin
+    REPROBE_UNITDIR=$PI5_ROOT/etc/systemd/system
+  fi
+  mkdir -p "$REPROBE_BINDIR" "$REPROBE_UNITDIR"
+  cat > "$REPROBE_BINDIR/goodix-reprobe.sh" <<'REPROBE_EOF'
+#!/bin/sh
+# Reprobe différé du tactile Goodix (procédure v2 §12.4, validée terrain).
+sleep 8
+modprobe -r goodix_ts 2>/dev/null || true
+sleep 2
+modprobe goodix_ts 2>/dev/null || true
+exit 0
+REPROBE_EOF
+  chmod 0755 "$REPROBE_BINDIR/goodix-reprobe.sh"
+  cat > "$REPROBE_UNITDIR/goodix-reprobe.service" <<'REPROBE_SVC_EOF'
+[Unit]
+Description=Delayed reprobe of Goodix touchscreen (MLC Companion)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/goodix-reprobe.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+REPROBE_SVC_EOF
+  if [ "$TEST_MODE" = "1" ]; then
+    log "[mode test] goodix-reprobe écrit dans l'arborescence isolée (aucun systemctl)"
+  else
+    systemctl daemon-reload
+    systemctl enable goodix-reprobe.service >/dev/null 2>&1 || \
+      warn "goodix-reprobe.service non activé"
+    log "goodix-reprobe.service installé (reprobe différé goodix_ts au boot)"
+  fi
 fi
 
 if [ "$KIOSK_PENDING" -eq 1 ]; then
@@ -364,11 +415,29 @@ if [ "$KIOSK_PENDING" -eq 1 ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 5/6 — Wi-Fi laissé désactivé
+# 5/6 — Wi-Fi laissé désactivé (mais PRÊT pour l'activation UI)
 # ---------------------------------------------------------------------------
 log "5/6 Wi-Fi"
 log "Wi-Fi DESACTIVE par defaut: aucune écriture hostapd/dnsmasq, aucun démarrage d'AP."
 log "Activation par l'opérateur dans l'UI ServerCOM (mlc-networkctl / routes net-config existantes)."
+
+# Préparation de l'activation UI — artefacts d'image Lite neuve (2026-12-09) :
+#   - hostapd arrive MASKED : un filtre systemd empêche tout enable/start UI.
+#   - NetworkManager ne RELIT pas sa règle unmanaged-wlan0 posée par l'install :
+#     il garde la main sur wlan0, et le `networkctl reload` du helper échoue
+#     (exit 1) tant que NM n'a pas relâché l'interface.
+# Les deux correctifs sont bénins (no-op si déjà en place) : sans eux, la
+# PREMIERE activation Wi-Fi depuis l'UI échoue à coup sûr sur image neuve.
+if [ "$DRY_RUN" -eq 0 ] && [ "$TEST_MODE" != "1" ]; then
+  if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^hostapd.service"; then
+    systemctl unmask hostapd.service >/dev/null 2>&1 || true
+    log "hostapd démasqué (prêt pour l'activation UI ; aucune écriture de configuration)."
+  fi
+  if systemctl is-active NetworkManager >/dev/null 2>&1; then
+    systemctl reload NetworkManager 2>/dev/null || true
+    log "NetworkManager rechargé (relit la règle unmanaged-wlan0 ; wlan0 passe en unmanaged)."
+  fi
+fi
 
 # ---------------------------------------------------------------------------
 # 6/6 — Recette locale

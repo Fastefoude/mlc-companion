@@ -64,7 +64,10 @@ test('l’orchestrateur ne touche pas au Wi-Fi et appelle les scripts existants'
     .filter((line) => !line.trim().startsWith('#'));
 
   assert.doesNotMatch(codeLines.join('\n'), /\/etc\/(?:hostapd|dnsmasq)/);
-  assert.doesNotMatch(script, /systemctl\s+(?:start|enable|unmask)\s+hostapd/);
+  // 2026-12-09 (décision admin) : l'unmask hostapd est AUTORISÉ — l'image Lite
+  // neuve le livre masqué et c'est la condition première de l'activation UI.
+  // Interdits inchangés : écrire la config Wi-Fi, DÉMARRER/ACTIVER hostapd.
+  assert.doesNotMatch(script, /systemctl\s+(?:start|enable)\s+hostapd/);
   assert.doesNotMatch(script, /wpa_passphrase/);
   assert.match(script, /install-servercom-complete\.sh/);
   assert.match(script, /card\*-DSI-\*/);
