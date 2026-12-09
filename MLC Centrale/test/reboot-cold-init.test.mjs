@@ -77,3 +77,23 @@ test('la migration reboot ne modifie aucun schéma préexistant par ALTER', asyn
   assert.doesNotMatch(reboot.sql, /ALTER TABLE reboot_intents/i)
   assert.doesNotMatch(reboot.sql, /DROP TABLE/i)
 })
+
+test('la migration 012 retire les tables de la voie intents après leur création historique', async () => {
+  const fake = createColdClient()
+  const result = await runMigrations({
+    databaseUrl: 'postgresql://local.test/mlc',
+    migrations,
+    createClient: () => fake.client,
+  })
+
+  assert.ok(result.applied.includes('012_reboot_intents_drop.sql'))
+  const dropCall = fake.calls.find(({ sql }) => /DROP TABLE IF EXISTS reboot_intent_targets/i.test(sql))
+  assert.ok(dropCall, 'la migration 012 doit être exécutée après 010')
+  const statements = dropCall.sql.replace(/--.*$/gm, '').split(';').map((sql) => sql.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  assert.deepEqual(statements, [
+    'DROP TABLE IF EXISTS reboot_intent_targets',
+    'DROP TABLE IF EXISTS reboot_dispatch_gate',
+    'DROP TABLE IF EXISTS reboot_intents',
+  ])
+})
+

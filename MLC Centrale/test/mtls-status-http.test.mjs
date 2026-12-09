@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import { createHealthServer } from '../src/http-server.mjs'
-import { createRebootDedicatedFlow } from '../src/reboot-dedicated-flow.mjs'
 
 const DEVICE = Object.freeze({
   id: '11111111-1111-4111-8111-111111111111',
@@ -215,39 +214,22 @@ test('un échec de persistance mTLS ne crée pas de dernière activité administ
   assert.equal(projected.json.items[0].lastSeenAt, null)
 })
 
-test('POST status mTLS compose le flux reboot réel après persistance et ne confirme que le bootId authentifié corrélé', async () => {
-  const calls = []
-  const repository = {
-    async recordBootEvidenceFromTelemetry(input) {
-      calls.push(['evidence', input])
-      return { deviceId: DEVICE.id, operationId: '33333333-3333-4333-8333-333333333333', state: 'confirmed' }
-    },
-  }
-  const rebootDedicatedFlow = createRebootDedicatedFlow({
-    enabled: true,
-    runtimePrerequisites: { clockAttested: true, nonceRegistryDurable: true, postBootEvidenceValidated: true },
-    clock: { now: () => new Date('2030-01-15T12:00:01.000Z') },
-    intentRepository: repository,
-    authorization: { async verifyDevice({ deviceId }) { return deviceId === DEVICE.id } },
-    csrfVerifier: { async verify() { return { ok: true } } },
-    agentTransport: { async deliverReboot() { throw new Error('not called') } },
-    privilegedRebootPort: { async requestReboot() { throw new Error('not called') } },
-  })
+test('un rapport télémétrique portant bootId reste accepté et persisté (aucune corrélation reboot exigée)', async () => {
+  const records = []
   const server = createHealthServer({
     database: { ping: async () => true },
     createId: () => '22222222-2222-4222-8222-222222222222',
     mtlsAuthenticator: { authenticate: async () => ({ configured: true, device: DEVICE }) },
-    deviceReportRepository: { record: async () => { calls.push(['record']) } },
+    deviceReportRepository: { record: async (input) => { records.push(input); return { id: input.id } } },
     auditLog: { append: async () => {} },
-    rebootDedicatedFlow,
   })
+  // Régression terrain 2026-12-09 : la corrélation reboot best-effort ne doit
+  // plus pouvoir faire échouer l'ingestion d'un rapport portant bootId.
   const response = await invoke(server, {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...report, variables: { ...report.variables, bootId: 'boot-after' } }),
   })
   assert.equal(response.statusCode, 202)
-  assert.deepEqual(calls, [
-    ['record'],
-    ['evidence', { deviceId: DEVICE.id, bootId: 'boot-after', bootedAt: report.collectedAt }],
-  ])
+  assert.equal(records.length, 1)
+  assert.equal(records[0].report.variables.bootId, 'boot-after')
 })

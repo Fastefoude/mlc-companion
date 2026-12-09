@@ -4,11 +4,9 @@ import vm from 'node:vm'
 import { Readable } from 'node:stream'
 import { createHealthServer } from '../src/http-server.mjs'
 import { createOperatorSessionStore } from '../src/operator-session-store.mjs'
-import { createRebootDedicatedFlow } from '../src/reboot-dedicated-flow.mjs'
 import { serveAdminAsset } from '../src/admin-ui.mjs'
 
 const DEVICE_ID = '11111111-1111-4111-8111-111111111111'
-const INTENT_ID = '22222222-2222-4222-8222-222222222222'
 
 async function invoke(server, { method = 'POST', url, headers = {}, body = '' }) {
   const request = Readable.from([Buffer.from(body)])
@@ -120,19 +118,19 @@ test('l’endpoint CSRF authentifié ne délivre le jeton qu’au porteur de la 
   assert.deepEqual(refused.json, { error: 'acces_refuse' })
 })
 
-test('la route reboot refuse jeton absent, invalide ou d’une autre session et accepte le sien', async () => {
+test('la route reboot-push refuse jeton absent, invalide ou d’une autre session et accepte le sien', async () => {
   const store = createOperatorSessionStore()
-  const calls = []
-  const flow = {
-    async select(input) { calls.push(input); return { intentId: INTENT_ID, targetDigest: 'a'.repeat(64), targets: [] } },
-    async confirm() { throw new Error('non utilisé') },
-    async status() { return { intentId: INTENT_ID, results: [] } },
+  const pushes = []
+  const fetchFn = async (url, options = {}) => {
+    pushes.push({ url, options })
+    return { status: 202, async json() { return { accepted: true } } }
   }
   const server = createHealthServer({
     database: { ping: async () => true },
     credentialStore: { authenticate: async () => true },
     sessionStore: store,
-    rebootDedicatedFlow: flow,
+    enrollmentRepository: { getRebootChannel: async () => ({ baseUrl: 'http://192.168.1.50:3000', token: 'a'.repeat(64) }) },
+    fetchFn,
     verifyCsrf: ({ session, token }) => store.verifyCsrf(session?.token, token),
   })
 
@@ -142,32 +140,31 @@ test('la route reboot refuse jeton absent, invalide ou d’une autre session et 
     body: JSON.stringify({ login: 'admin', password: 'secret' }),
   })
   const cookie = sessionCookieOf(login)
-  const sessionToken = cookie.slice('mlc_operator_session='.length)
   const issued = await invoke(server, { method: 'GET', url: '/api/admin/csrf', headers: { cookie } })
   const ownToken = issued.json.csrfToken
   const otherToken = store.csrf(store.create({ login: 'admin', role: 'administrator' }))
 
-  const body = JSON.stringify({ deviceIds: [DEVICE_ID] })
-  const base = { cookie, 'content-type': 'application/json', 'idempotency-key': 'draft-1' }
+  const url = `/api/admin/devices/${DEVICE_ID}/reboot-push`
+  const base = { cookie, 'content-type': 'application/json' }
 
-  const missing = await invoke(server, { url: '/api/admin/reboot-intents', headers: base, body })
+  const missing = await invoke(server, { url, headers: base })
   assert.equal(missing.statusCode, 403)
   assert.deepEqual(missing.json, { error: 'csrf_invalide' })
 
-  const invalid = await invoke(server, { url: '/api/admin/reboot-intents', headers: { ...base, 'x-mlc-csrf': 'invalide' }, body })
+  const invalid = await invoke(server, { url, headers: { ...base, 'x-mlc-csrf': 'invalide' } })
   assert.equal(invalid.statusCode, 403)
   assert.deepEqual(invalid.json, { error: 'csrf_invalide' })
 
-  const foreign = await invoke(server, { url: '/api/admin/reboot-intents', headers: { ...base, 'x-mlc-csrf': otherToken }, body })
+  const foreign = await invoke(server, { url, headers: { ...base, 'x-mlc-csrf': otherToken } })
   assert.equal(foreign.statusCode, 403)
   assert.deepEqual(foreign.json, { error: 'csrf_invalide' })
-  assert.equal(calls.length, 0, 'le flux ne doit pas être atteint sans CSRF valide')
+  assert.equal(pushes.length, 0, 'aucun push ne doit partir sans CSRF valide')
 
-  const accepted = await invoke(server, { url: '/api/admin/reboot-intents', headers: { ...base, 'x-mlc-csrf': ownToken }, body })
-  assert.equal(accepted.statusCode, 201)
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0].csrfToken, ownToken)
-  assert.equal(calls[0].sessionId, sessionToken)
+  const accepted = await invoke(server, { url, headers: { ...base, 'x-mlc-csrf': ownToken } })
+  assert.equal(accepted.statusCode, 200)
+  assert.deepEqual(accepted.json, { ok: true, accepted: true, servercomStatus: 202 })
+  assert.equal(pushes.length, 1)
+  assert.equal(pushes[0].url, 'http://192.168.1.50:3000/api/reboot')
 })
 
 test('la déconnexion invalide le jeton CSRF émis', async () => {
@@ -192,42 +189,6 @@ test('la déconnexion invalide le jeton CSRF émis', async () => {
   const afterLogout = await invoke(server, { method: 'GET', url: '/api/admin/csrf', headers: { cookie } })
   assert.equal(afterLogout.statusCode, 401)
   assert.equal(store.verifyCsrf(cookie.slice('mlc_operator_session='.length), issued.json.csrfToken), false)
-})
-
-test('le vérificateur CSRF câblé dans le flux dédié rejette un jeton d’une autre session', async () => {
-  const store = createOperatorSessionStore()
-  const owner = store.create({ login: 'admin', role: 'administrator' })
-  const intruder = store.create({ login: 'admin', role: 'administrator' })
-  const created = []
-  const flow = createRebootDedicatedFlow({
-    enabled: true,
-    runtimePrerequisites: { clockAttested: true, nonceRegistryDurable: true, postBootEvidenceValidated: true },
-    clock: { now: () => new Date('2030-01-01T00:00:00.000Z') },
-    intentRepository: { async createDraft(input) { created.push(input); return { intentId: INTENT_ID, targetDigest: 'a'.repeat(64) } } },
-    authorization: { async evaluateReboot() { return { allowed: [DEVICE_ID], rejected: [] } } },
-    csrfVerifier: { async verify({ sessionId, token }) { return { ok: store.verifyCsrf(sessionId, token) } } },
-    agentTransport: {},
-    privilegedRebootPort: {},
-  })
-
-  const foreign = await flow.select({ actorId: 'admin', sessionId: owner, csrfToken: store.csrf(intruder), idempotencyKey: 'draft-1', deviceIds: [DEVICE_ID] })
-  assert.deepEqual(foreign, { error: { code: 'csrf-invalid', safe: true } })
-  assert.equal(created.length, 0)
-
-  const accepted = await flow.select({ actorId: 'admin', sessionId: owner, csrfToken: store.csrf(owner), idempotencyKey: 'draft-2', deviceIds: [DEVICE_ID] })
-  assert.equal(accepted.intentId, INTENT_ID)
-  assert.equal(created.length, 1)
-})
-
-test('le flux dédié reste fail-closed (feature-disabled) même avec un vérificateur câblé', async () => {
-  const store = createOperatorSessionStore()
-  const session = store.create({ login: 'admin', role: 'administrator' })
-  const flow = createRebootDedicatedFlow({
-    enabled: false,
-    csrfVerifier: { async verify({ sessionId, token }) { return { ok: store.verifyCsrf(sessionId, token) } } },
-  })
-  const result = await flow.select({ actorId: 'admin', sessionId: session, csrfToken: store.csrf(session), idempotencyKey: 'draft-1', deviceIds: [DEVICE_ID] })
-  assert.deepEqual(result, { error: { code: 'feature-disabled', safe: true } })
 })
 
 function createRebootUiHarness({ rebootOutcomes = [{ status: 200, ok: true, data: { ok: true, accepted: true, servercomStatus: 202 } }] } = {}) {

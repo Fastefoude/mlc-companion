@@ -22,8 +22,6 @@ const ADMIN_DEVICE_PATH = /^\/api\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-
 const DEVICE_REPORT_PATH = /^\/api\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/report$/i
 const DEVICE_ARCHIVE_PATH = /^\/api\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/archive$/i
 const DEVICE_RESTORE_PATH = /^\/api\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/restore$/i
-const REBOOT_INTENT_CONFIRM_PATH = /^\/api\/admin\/reboot-intents\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/confirm$/i
-const REBOOT_INTENT_STATUS_PATH = /^\/api\/admin\/reboot-intents\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i
 const ADMIN_DEVICE_REBOOT_PUSH_PATH = /^\/api\/admin\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/reboot-push$/i
 const REBOOT_CHANNEL_TOKEN = /^[a-f0-9]{64}$/
 const REBOOT_CHANNEL_BASE_URL = /^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/
@@ -38,35 +36,6 @@ function sendJson(response, statusCode, value, headers = {}) {
     ...headers,
   })
   response.end(JSON.stringify(value))
-}
-
-const REBOOT_REFUSAL_STATUS_CODES = Object.freeze({
-  'feature-disabled': 503,
-  'reboot-runtime-not-established': 503,
-  'clock-untrusted': 503,
-  'target-digest-mismatch': 409,
-  'idempotency-conflict': 409,
-  'reboot-conflict-active': 409,
-  'confirmation-refused': 409,
-  'csrf-invalid': 403,
-  'authorization-denied': 403,
-  'device-identity-mismatch': 403,
-  'envelope-invalid': 400,
-  'reboot-dispatch-invalid': 400,
-  'post-boot-evidence-invalid': 400,
-})
-
-/**
- * Traduit un code de refus reboot en réponse HTTP stable.
- * `error` reste `reboot_refuse` (contrat de l'interface) et `code` porte le
- * motif réel : aucun refus n'est écrasé par un fourre-tout.
- */
-export function rebootRefusalResponse(code) {
-  const known = typeof code === 'string' && Object.hasOwn(REBOOT_REFUSAL_STATUS_CODES, code)
-  return Object.freeze({
-    statusCode: known ? REBOOT_REFUSAL_STATUS_CODES[code] : 400,
-    body: Object.freeze({ error: 'reboot_refuse', code: known ? code : 'reboot-refus-inconnu' }),
-  })
 }
 
 function sendEmpty(response, statusCode, headers = {}) {
@@ -421,8 +390,6 @@ export function createHealthServer({
   requestReconfigure = null,
   systemSettings = null,
   systemInfo = null,
-  rebootIntentService = null,
-  rebootDedicatedFlow = null,
   fetchFn = globalThis.fetch,
   rebootPushTimeoutMs = 5_000,
   verifyCsrf = () => false,
@@ -432,86 +399,6 @@ export function createHealthServer({
   now = () => new Date(),
 }) {
   const handler = async (request, response) => {
-    const refuseReboot = (code) => {
-      const refusal = rebootRefusalResponse(code)
-      sendJson(response, refusal.statusCode, refusal.body)
-    }
-    const rebootStatusMatch = request.method === 'GET' ? REBOOT_INTENT_STATUS_PATH.exec(request.url) : null
-    if (rebootStatusMatch) {
-      const session = requireAdministratorSession(request, response, sessionStore)
-      if (!session) return
-      const statusReader = rebootDedicatedFlow && typeof rebootDedicatedFlow.status === 'function'
-        ? rebootDedicatedFlow
-        : rebootIntentService
-      if (!statusReader || (typeof statusReader.getStatus !== 'function' && typeof statusReader.status !== 'function')) {
-        refuseReboot('feature-disabled')
-        return
-      }
-      try {
-        const input = statusReader === rebootDedicatedFlow
-          ? { actorId: session.login, intentId: rebootStatusMatch[1] }
-          : { actor: session.login, intentId: rebootStatusMatch[1] }
-        const result = typeof statusReader.getStatus === 'function'
-          ? await statusReader.getStatus(input)
-          : await statusReader.status(input)
-        if (result?.error?.code) {
-          refuseReboot(result.error.code)
-          return
-        }
-        sendJson(response, 200, result)
-      } catch (error) {
-        if (error?.code === 'MLC_REBOOT_DISABLED') { refuseReboot('feature-disabled'); return }
-        sendJson(response, 404, { error: 'reboot_introuvable' })
-      }
-      return
-    }
-    if (request.method === 'POST' && (request.url === '/api/admin/reboot-intents' || REBOOT_INTENT_CONFIRM_PATH.test(request.url))) {
-      const session = requireAdministratorSession(request, response, sessionStore)
-      if (!session) return
-      const dedicated = rebootDedicatedFlow && typeof rebootDedicatedFlow.select === 'function' && typeof rebootDedicatedFlow.confirm === 'function'
-      if (!dedicated && (!rebootIntentService || typeof rebootIntentService.createDraft !== 'function' || typeof rebootIntentService.confirm !== 'function')) {
-        refuseReboot('feature-disabled')
-        return
-      }
-      const csrf = request.headers['x-mlc-csrf']
-      if (typeof csrf !== 'string' || !verifyCsrf({ request, session, token: csrf })) {
-        sendJson(response, 403, { error: 'csrf_invalide' })
-        return
-      }
-      const idempotencyKey = request.headers['idempotency-key']
-      if (!validIdempotencyKey(idempotencyKey)) {
-        sendJson(response, 400, { error: 'cle_idempotence_invalide' })
-        return
-      }
-      let body
-      try { body = await readJson(request) } catch (error) {
-        sendJson(response, error.message === 'body_too_large' ? 413 : 400, { error: 'requete_invalide' })
-        return
-      }
-      const confirmMatch = REBOOT_INTENT_CONFIRM_PATH.exec(request.url)
-      try {
-        const result = dedicated
-          ? (confirmMatch
-              ? await rebootDedicatedFlow.confirm({ actorId: session.login, sessionId: session.token, csrfToken: csrf, idempotencyKey, intentId: confirmMatch[1], targetDigest: body.targetDigest })
-              : await rebootDedicatedFlow.select({ actorId: session.login, sessionId: session.token, csrfToken: csrf, idempotencyKey, deviceIds: body.deviceIds }))
-          : (confirmMatch
-              ? await rebootIntentService.confirm({ actor: session.login, idempotencyKey, intentId: confirmMatch[1], body })
-              : await rebootIntentService.createDraft({ actor: session.login, idempotencyKey, body }))
-        if (result?.error?.code) {
-          refuseReboot(result.error.code)
-          return
-        }
-        sendJson(response, confirmMatch ? 200 : 201, result)
-      } catch (error) {
-        const code = error?.code === 'MLC_REBOOT_DISABLED' ? 'feature-disabled'
-          : error?.code === 'MLC_REBOOT_CONFIRMATION_REFUSED' ? 'confirmation-refused'
-            : error?.code === 'MLC_REBOOT_REQUEST_INVALID' ? 'envelope-invalid'
-              : error?.code === 'MLC_REBOOT_UNAVAILABLE' ? 'reboot-runtime-not-established'
-                : error?.code
-        refuseReboot(code)
-      }
-      return
-    }
     // Reboot distant simple : la route admin pousse vers ServerCOM avec le
     // jeton stocké à l'enrôlement, puis renvoie le résultat brut. Pas de
     // brouillon, pas de confirmation à deux temps : un seul POST.
@@ -1096,82 +983,6 @@ export function createHealthServer({
       return
     }
 
-    if (request.url === '/api/agent/v1/mtls/reboot-evidence' && request.method === 'POST') {
-      if (typeof request.headers.authorization === 'string') {
-        sendJson(response, 401, { error: 'mtls_requis' })
-        return
-      }
-      if (!mtlsAuthenticator || typeof mtlsAuthenticator.authenticate !== 'function') {
-        sendJson(response, 503, { error: 'mtls_indisponible' })
-        return
-      }
-      const authenticated = await mtlsAuthenticator.authenticate(request)
-      if (!authenticated.configured) {
-        sendJson(response, 503, { error: 'mtls_indisponible' })
-        return
-      }
-      if (!authenticated.device) {
-        sendJson(response, 401, { error: 'mtls_requis' })
-        return
-      }
-      let evidence
-      try { evidence = await readJson(request) } catch (error) {
-        sendJson(response, error.message === 'body_too_large' ? 413 : 400, { error: 'requete_invalide' })
-        return
-      }
-      const keys = Object.keys(evidence).sort().join(',')
-      const operationId = evidence?.rebootEvidence?.operationId
-      if (keys !== 'bootId,bootedAt,rebootEvidence' || typeof evidence.bootId !== 'string' || evidence.bootId.length < 1 || evidence.bootId.length > 512
-        || !validIsoUtcTimestamp(evidence.bootedAt) || !plainRecord(evidence.rebootEvidence)
-        || Object.keys(evidence.rebootEvidence).join(',') !== 'operationId' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operationId)) {
-        sendJson(response, 400, { error: 'requete_invalide' })
-        return
-      }
-      if (!rebootDedicatedFlow || typeof rebootDedicatedFlow.acceptPostBootReport !== 'function') {
-        refuseReboot('feature-disabled')
-        return
-      }
-      const result = await rebootDedicatedFlow.acceptPostBootReport({ deviceId: authenticated.device.id, ...evidence })
-      if (result?.error?.code) {
-        refuseReboot(result.error.code)
-        return
-      }
-      sendJson(response, 202, result)
-      return
-    }
-
-    if (request.url === '/api/agent/v1/mtls/reboot-unknown' && request.method === 'POST') {
-      if (typeof request.headers.authorization === 'string') { sendJson(response, 401, { error: 'mtls_requis' }); return }
-      if (!mtlsAuthenticator || typeof mtlsAuthenticator.authenticate !== 'function') { sendJson(response, 503, { error: 'mtls_indisponible' }); return }
-      const authenticated = await mtlsAuthenticator.authenticate(request)
-      if (!authenticated.configured) { sendJson(response, 503, { error: 'mtls_indisponible' }); return }
-      if (!authenticated.device) { sendJson(response, 401, { error: 'mtls_requis' }); return }
-      let report
-      try { report = await readJson(request) } catch (error) { sendJson(response, error.message === 'body_too_large' ? 413 : 400, { error: 'requete_invalide' }); return }
-      if (!plainRecord(report) || Object.keys(report).join(',') !== 'operationId' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(report.operationId)) { sendJson(response, 400, { error: 'requete_invalide' }); return }
-      if (!rebootDedicatedFlow || typeof rebootDedicatedFlow.acceptExecutionUnknown !== 'function') { refuseReboot('feature-disabled'); return }
-      const result = await rebootDedicatedFlow.acceptExecutionUnknown({ deviceId: authenticated.device.id, operationId: report.operationId })
-      if (!result || result?.error?.code) { refuseReboot(result?.error?.code); return }
-      sendJson(response, 202, result)
-      return
-    }
-
-    if (request.url === '/api/agent/v1/mtls/reboot-dispatch' && request.method === 'POST') {
-      if (typeof request.headers.authorization === 'string') { sendJson(response, 401, { error: 'mtls_requis' }); return }
-      if (!mtlsAuthenticator || typeof mtlsAuthenticator.authenticate !== 'function') { sendJson(response, 503, { error: 'mtls_indisponible' }); return }
-      const authenticated = await mtlsAuthenticator.authenticate(request)
-      if (!authenticated.configured) { sendJson(response, 503, { error: 'mtls_indisponible' }); return }
-      if (!authenticated.device) { sendJson(response, 401, { error: 'mtls_requis' }); return }
-      let report
-      try { report = await readJson(request) } catch (error) { sendJson(response, error.message === 'body_too_large' ? 413 : 400, { error: 'requete_invalide' }); return }
-      if (!plainRecord(report) || Object.keys(report).join(',') !== 'operationId' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(report.operationId)) { sendJson(response, 400, { error: 'requete_invalide' }); return }
-      if (!rebootDedicatedFlow || typeof rebootDedicatedFlow.acceptDispatchReport !== 'function') { refuseReboot('feature-disabled'); return }
-      const result = await rebootDedicatedFlow.acceptDispatchReport({ deviceId: authenticated.device.id, operationId: report.operationId })
-      if (!result || result?.error?.code) { refuseReboot(result?.error?.code); return }
-      sendJson(response, 202, result)
-      return
-    }
-
     if (request.url === '/api/agent/v1/mtls/status' && request.method === 'POST') {
       if (typeof request.headers.authorization === 'string') {
         sendJson(response, 401, { error: 'mtls_requis' })
@@ -1208,26 +1019,6 @@ export function createHealthServer({
       const reportId = createId()
       try {
         await deviceReportRepository.record({ id: reportId, deviceId: authenticated.device.id, report })
-        // Le même canal mTLS authentifié porte l'observation bootId. La voie
-        // dédiée reste seule responsable de la corrélation, du TTL et de la
-        // baseline : le statut télémétrique ne devient jamais un succès reboot.
-        // Un échec de la corrélation (voie reboot désactivée ou débranchée,
-        // dépôt indisponible) ne doit JAMAIS faire échouer la réception du
-        // rapport : le record est déjà effectif et le rapport est déjà rendu
-        // atomique avec son identifiant. (Bug terrain 2026-12-09 : chaque
-        // rapport portant bootId renvoyait 503 rapports_indisponibles à cause
-        // de cette seule corrélation, d'où telemetry_failed en boucle côté agent.)
-        if (typeof report.variables.bootId === 'string' && typeof rebootDedicatedFlow?.acceptTelemetryBootReport === 'function') {
-          try {
-            await rebootDedicatedFlow.acceptTelemetryBootReport({
-              deviceId: authenticated.device.id,
-              bootId: report.variables.bootId,
-              bootedAt: report.collectedAt,
-            })
-          } catch {
-            // Corrélation bootId best-effort : ingestion du rapport inchangée.
-          }
-        }
         await audit(auditLog, createId, {
           actorType: 'device', actorId: authenticated.device.devicePublicId, action: 'device.report.received',
           objectType: 'device-report', objectId: reportId, result: 'success',
@@ -1675,16 +1466,6 @@ export function createHealthServer({
       if (Object.keys(pollBody).length !== 0) {
         sendJson(response, 400, { error: 'requete_invalide' })
         return
-      }
-      if (rebootDedicatedFlow && typeof rebootDedicatedFlow.poll === 'function') {
-        // La voie reboot est prioritaire, mais une indisponibilité du dépôt ne
-        // doit pas faire tomber le poll : on retombe alors sur la voie générique.
-        let rebootTask = null
-        try { rebootTask = await rebootDedicatedFlow.poll({ deviceId: authenticated.device.id }) } catch { rebootTask = null }
-        if (rebootTask?.action === 'reboot') {
-          sendJson(response, 200, rebootTask)
-          return
-        }
       }
       if (!operationRepository) {
         sendJson(response, 503, { error: 'operations_non_configurees' })

@@ -17,10 +17,6 @@ import { createOperatorSessionStore } from './operator-session-store.mjs'
 import { createLeaseExpiryWorker } from './lease-expiry-worker.mjs'
 import { createOperationRepository } from './operation-repository.mjs'
 import { createPostgresDatabase } from './postgres-database.mjs'
-import { createRebootIntentService } from './reboot-intent-service.mjs'
-import { createRebootIntentRepository } from './reboot-intent-repository.mjs'
-import { createRebootDedicatedFlow } from './reboot-dedicated-flow.mjs'
-import { createRebootRuntimePrerequisites } from './reboot-runtime-prerequisites.mjs'
 
 export function createApplication({
   environment = process.env,
@@ -40,10 +36,6 @@ export function createApplication({
   readFile: readFile = readFileSync,
   createEnrollmentCertificateService: buildEnrollmentCertificateService = createEnrollmentCertificateService,
   createCertificateRenewalService: buildCertificateRenewalService = createCertificateRenewalService,
-  createRebootIntentService: buildRebootIntentService = createRebootIntentService,
-  createRebootIntentRepository: buildRebootIntentRepository = createRebootIntentRepository,
-  createRebootDedicatedFlow: buildRebootDedicatedFlow = createRebootDedicatedFlow,
-  createRebootRuntimePrerequisites: buildRebootRuntimePrerequisites = createRebootRuntimePrerequisites,
 } = {}) {
   const config = loadConfig(environment)
   const tls = config.httpsListener
@@ -59,22 +51,6 @@ export function createApplication({
   const auditLog = createAuditLog({ databaseUrl: config.databaseUrl })
   const artifactStore = buildArtifactStore({ storageRoot: config.artifactStorageRoot })
   const operationRepository = buildOperationRepository({ databaseUrl: config.databaseUrl })
-  // Voie reboot dédiée : composée selon MLC_REBOOT_ENABLED (activée par
-  // défaut ; MLC_REBOOT_ENABLED=false la coupe). Même activée, elle reste
-  // gardée fail-closed par les prérequis runtime R-01/R-02/R-03, évalués au
-  // premier usage : une preuve absente produit un refus à code stable, jamais
-  // un crash ni un redémarrage non prouvé.
-  const rebootIntentRepository = buildRebootIntentRepository({ databaseUrl: config.databaseUrl })
-  const rebootIntentService = buildRebootIntentService({ enabled: config.rebootEnabled, repository: rebootIntentRepository })
-  // Vérificateur CSRF réel, adossé au store de sessions : le jeton doit
-  // appartenir à la session présentée.
-  const csrfVerifier = Object.freeze({
-    async verify({ sessionId, token } = {}) {
-      const ok = Boolean(sessionStore && typeof sessionStore.verifyCsrf === 'function'
-        && sessionStore.verifyCsrf(sessionId, token))
-      return { ok }
-    },
-  })
   const verifyCsrf = ({ session, token } = {}) => Boolean(session && typeof token === 'string'
     && sessionStore && typeof sessionStore.verifyCsrf === 'function'
     && sessionStore.verifyCsrf(session.token, token))
@@ -84,41 +60,6 @@ export function createApplication({
   })
   const deviceIdentityRepository = buildDeviceIdentityRepository({ databaseUrl: config.databaseUrl })
   const deviceRepository = buildDeviceRepository({ databaseUrl: config.databaseUrl })
-  // Autorisation reboot : l'appareil doit être enrôlé et non révoqué.
-  const rebootAuthorization = Object.freeze({
-    async verifyDevice({ deviceId } = {}) {
-      if (typeof deviceId !== 'string') return false
-      try {
-        const device = await deviceRepository.findById(deviceId)
-        return device?.enrollmentState === 'enrolled'
-      } catch { return false }
-    },
-  })
-  // Frontières non hébergées par Centrale : le serveur ne transporte ni
-  // n'exécute de reboot. Ces ports refusent explicitement (fail-closed) avec
-  // un code stable ; l'exécution appartient à l'agent, sur le Pi.
-  const rebootAgentTransport = Object.freeze({
-    async deliverReboot() { return Object.freeze({ kind: 'disabled', code: 'transport-disabled' }) },
-  })
-  const rebootPrivilegedPort = Object.freeze({
-    async requestReboot() { return Object.freeze({ kind: 'disabled', code: 'privileged-action-disabled' }) },
-  })
-  const rebootRuntimePrerequisites = buildRebootRuntimePrerequisites({
-    clock: { now: () => new Date() },
-    intentRepository: rebootIntentRepository,
-    authorization: rebootAuthorization,
-  })
-  const rebootDedicatedFlow = buildRebootDedicatedFlow({
-    enabled: config.rebootEnabled,
-    runtimePrerequisites: rebootRuntimePrerequisites,
-    clock: { now: () => new Date() },
-    intentRepository: rebootIntentRepository,
-    intentService: rebootIntentService,
-    authorization: rebootAuthorization,
-    csrfVerifier,
-    agentTransport: rebootAgentTransport,
-    privilegedRebootPort: rebootPrivilegedPort,
-  })
   const deviceReportRepository = buildDeviceReportRepository({ databaseUrl: config.databaseUrl })
   const enrollmentRepository = buildEnrollmentRepository({ databaseUrl: config.databaseUrl })
   const mtlsAuthenticator = buildMtlsAuthenticator({
@@ -141,7 +82,7 @@ export function createApplication({
   const requestReconfigure = () => { setTimeout(() => process.exit(76), 300) }
 
   const server = buildHealthServer({
-    database, credentialStore, sessionStore, auditLog, operationRepository, rebootIntentService, rebootDedicatedFlow, deviceRepository, deviceIdentityRepository, deviceReportRepository, artifactStore,
+    database, credentialStore, sessionStore, auditLog, operationRepository, deviceRepository, deviceIdentityRepository, deviceReportRepository, artifactStore,
     enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator,
     tls,
     publicBaseUrl: config.publicBaseUrl,
@@ -170,7 +111,7 @@ export function createApplication({
   }
 
   return Object.freeze({
-    config, database, credentialStore, sessionStore, auditLog, artifactStore, operationRepository, rebootIntentRepository, rebootIntentService, rebootDedicatedFlow, leaseExpiryWorker, deviceRepository, deviceIdentityRepository,
+    config, database, credentialStore, sessionStore, auditLog, artifactStore, operationRepository, leaseExpiryWorker, deviceRepository, deviceIdentityRepository,
     enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator, server,
   })
 }

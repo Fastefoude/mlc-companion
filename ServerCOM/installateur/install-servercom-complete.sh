@@ -41,8 +41,10 @@ Options:
   -h, --help                      affiche cette aide
 
 Sans --security-password-stdin, le mot de passe est demandé sans écho sur le TTY.
+À la CRÉATION initiale (ou remplacement explicite), une confirmation est demandée :
+les deux saisies doivent être identiques, sinon les deux sont redemandées en boucle.
 Si des credentials existent déjà, ils sont préservés et le mot de passe saisi
-sert uniquement à valider réellement la connexion.
+sert uniquement à valider réellement la connexion (pas de confirmation alors).
 EOF
 }
 
@@ -171,6 +173,28 @@ read_security_password() {
   [ -n "$SECURITY_PASSWORD" ] || fail "Mot de passe Security vide"
 }
 
+# Double validation — uniquement à la CRÉATION initiale (décision administrateur 2026-12-09).
+# En cas d'écart entre les deux saisies, les DEUX sont redemandées en boucle (jamais de
+# sortie en échec sec : une faute de frappe ne doit pas verrouiller l'installation).
+# En mode --security-password-stdin, l'entrée est unique et explicite (pas de confirmation).
+confirm_security_password_creation() {
+  [ "$PASSWORD_STDIN" -eq 0 ] || return 0
+  [ -r /dev/tty ] || return 0
+  while :; do
+    printf 'Confirmation du mot de passe (creation initiale) : ' >/dev/tty
+    stty -echo </dev/tty
+    TTY_ECHO_DISABLED=1
+    IFS= read -r CONFIRMED </dev/tty || [ -n "$CONFIRMED" ]
+    restore_tty
+    if [ "$CONFIRMED" = "$SECURITY_PASSWORD" ]; then
+      break
+    fi
+    printf '%s\n' "[servercom-complete] Les deux saisies different; recommencez les deux." >/dev/tty
+    read_security_password
+  done
+  CONFIRMED=
+}
+
 initialize_credentials_if_needed() {
   install -d -o servercom -g servercom -m 0700 "$CREDENTIALS_DIR"
 
@@ -190,6 +214,9 @@ initialize_credentials_if_needed() {
     install -o servercom -g servercom -m 0600 "$CREDENTIALS_FILE" "$CREDS_BACKUP_CREATED"
     log "Sauvegarde des credentials existants créée avant remplacement explicite."
   fi
+
+  # Création/remplacement explicite : double validation au TTY avant toute écriture.
+  confirm_security_password_creation
 
   printf '%s' "$SECURITY_PASSWORD" | \
     runuser -u servercom -- env MLC_SECURITY_CREDENTIALS_FILE="$CREDENTIALS_FILE" \

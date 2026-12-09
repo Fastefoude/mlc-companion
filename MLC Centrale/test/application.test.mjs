@@ -248,30 +248,25 @@ test('createApplication compose le repository de rapports dans la route mTLS sta
   assert.equal(serverDeviceReportRepository, deviceReportRepository)
 })
 
-test('createApplication compose la voie reboot selon MLC_REBOOT_ENABLED, activée par défaut', () => {
-  const environment = {
-    MLC_DATABASE_URL: 'postgresql://mlc_central_login@127.0.0.1:5432/mlc_central',
-    MLC_OPERATOR_CREDENTIALS_FILE: 'C:/secrets/mlc-central-operator.json',
-    MLC_ARTIFACT_STORAGE_ROOT: 'C:/data/mlc-central-artifacts',
-  }
-  const seen = []
-  const capture = (label) => (options) => { seen.push({ label, enabled: options.enabled }); return { select: async () => null, confirm: async () => null } }
-  const build = (extra) => createApplication({
-    environment: { ...environment, ...extra },
+test('createApplication ne compose plus aucune voie reboot-intents : seuls les canaux push sont câblés', () => {
+  let serverOptions = null
+  const application = createApplication({
+    environment: {
+      MLC_DATABASE_URL: 'postgresql://mlc_central_login@127.0.0.1:5432/mlc_central',
+      MLC_OPERATOR_CREDENTIALS_FILE: 'C:/secrets/mlc-central-operator.json',
+      MLC_ARTIFACT_STORAGE_ROOT: 'C:/data/mlc-central-artifacts',
+    },
     createDatabase() { return { ping: async () => true } },
-    createRebootIntentService: capture('service'),
-    createRebootDedicatedFlow: capture('flow'),
+    createHealthServer(options) { serverOptions = options; return { listen() {}, close() {} } },
+    // Injections de l'ancienne voie : elles ne doivent plus être lues.
+    createRebootIntentService() { throw new Error('voie intents retirée') },
+    createRebootDedicatedFlow() { throw new Error('voie intents retirée') },
   })
 
-  build({})
-  assert.deepEqual(seen.map((entry) => entry.enabled), [true, true])
-
-  seen.length = 0
-  build({ MLC_REBOOT_ENABLED: 'false' })
-  assert.deepEqual(seen.map((entry) => entry.enabled), [false, false])
-
-  seen.length = 0
-  build({ MLC_REBOOT_ENABLED: 'true' })
-  assert.deepEqual(seen.map((entry) => entry.enabled), [true, true])
+  assert.ok(serverOptions)
+  assert.equal('rebootIntentService' in serverOptions, false)
+  assert.equal('rebootDedicatedFlow' in serverOptions, false)
+  assert.equal('rebootIntentRepository' in application, false)
+  assert.equal('rebootIntentService' in application, false)
+  assert.equal('rebootDedicatedFlow' in application, false)
 })
-

@@ -1,4 +1,30 @@
-# Installateur ServerCOM
+# Installateur
+
+## Orchestrateur Pi5 OS Lite — install-pi5-lite.sh
+
+Installation complète depuis l'artefact bundle git (base v0.0.1) :
+
+```bash
+sudo sh installateur/install-pi5-lite.sh [--kiosk-rotation 270] [--skip-mlc-agent]
+```
+
+Enchaîne : préflight (root, Node >=22 <23, artefact complet) → détection DSI via
+DRM (`MLC_DRM_CLASS_DIR` surchargeable pour tests) → compte `kiosk` + autologin
+TTY1 → `install-servercom-complete.sh` (Security avec **double validation du
+mot de passe à la création**) → kiosk adaptatif (autostart et `rc.xml` **templétés
+par le connecteur détecté**, jamais `DSI-1` en dur) → recette locale.
+**Wi-Fi désactivé par défaut** : aucun fichier hostapd/dnsmasq n'est écrit ici ;
+l'activation se fait par l'opérateur dans l'UI ServerCOM (helpers existants).
+
+## Bundle git — scripts/bundle-servercom.sh
+
+```bash
+sh scripts/bundle-servercom.sh [tag]   # défaut v0.0.1
+```
+
+Clone **propre** du tag depuis le dépôt distant (jamais l'arbre local),
+`npm ci` sur le poste de préparation uniquement, préflight sans
+`--ignore-missing`, zip + empreinte sha256 dans `dist/`.
 
 ## Objectif
 
