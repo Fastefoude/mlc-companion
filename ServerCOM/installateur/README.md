@@ -8,23 +8,37 @@ Installation complète depuis l'artefact bundle git (base v0.0.1) :
 sudo sh installateur/install-pi5-lite.sh [--kiosk-rotation 270] [--skip-mlc-agent]
 ```
 
-Enchaîne : préflight (root, Node >=22 <23, artefact complet) → détection DSI via
+Enchaîne : préflight (root, Node >=22 <23, artefact complet, paquets kiosk) → détection DSI via
 DRM (`MLC_DRM_CLASS_DIR` surchargeable pour tests) → compte `kiosk` + autologin
 TTY1 → `install-servercom-complete.sh` (Security avec **double validation du
-mot de passe à la création**) → kiosk adaptatif (autostart et `rc.xml` **templétés
-par le connecteur détecté**, jamais `DSI-1` en dur) → recette locale.
+mot de passe à la création**) → mlc-agent (installé par l'étape précédente) → kiosk adaptatif
+(`kiosk.sh`, `.profile`, autostart et `rc.xml` **templétés par le connecteur détecté**,
+politique Chromium) → recette locale.
 **Wi-Fi désactivé par défaut** : aucun fichier hostapd/dnsmasq n'est écrit ici ;
 l'activation se fait par l'opérateur dans l'UI ServerCOM (helpers existants).
+
+Sans connecteur DSI connecté, le kiosk est quand même configuré avec le connecteur de repli
+`DSI-1` (valeur relevée en v4 §4) et la rotation/tactile sont annoncés **« à valider »**.
+`--kiosk-output <nom>` force un autre connecteur.
+
+Tests locaux (aucune mutation système) : `MLC_PI5_TEST_MODE=1`, `MLC_PI5_ROOT=<sandbox>`
+(marqueur `.pi5-install-harness`), `MLC_DRM_CLASS_DIR=<fixture>`.
 
 ## Bundle git — scripts/bundle-servercom.sh
 
 ```bash
-sh scripts/bundle-servercom.sh [tag]   # défaut v0.0.1
+npm run bundle                     # depuis ServerCOM/, défaut v0.0.1
+sh scripts/bundle-servercom.sh [tag]
 ```
 
 Clone **propre** du tag depuis le dépôt distant (jamais l'arbre local),
-`npm ci` sur le poste de préparation uniquement, préflight sans
-`--ignore-missing`, zip + empreinte sha256 dans `dist/`.
+`npm ci` sur le poste de préparation uniquement, préflight de l'artefact,
+archive `tar.gz` + empreinte SHA-256 dans `dist/` (ignoré par git).
+Échec explicite si le tag est absent du dépôt distant, s'il ne pointe pas sur la base
+attendue (`a53ce9a` pour v0.0.1) ou si l'arbre cloné n'est pas propre.
+Variables : `SERVERCOM_BUNDLE_REPO`, `SERVERCOM_BUNDLE_EXPECT_COMMIT`, `SERVERCOM_BUNDLE_OUT`.
+Transfert Pi : `tar -xzf servercom-bundle-<tag>-<horodatage>.tar.gz` puis vérification
+`sha256sum -c`. Le bundle reste une préparation locale : il ne vaut pas validation Pi.
 
 ## Objectif
 
@@ -96,7 +110,7 @@ Pour revenir en arrière : arrêter `serverCOM.service`, remettre l’ancien dos
 - création du stockage externe des credentials Security ;
 - préservation par défaut des credentials déjà présents ;
 - remplacement uniquement avec `--reset-security-credentials` ;
-- mot de passe lu sans écho sur le TTY ou par stdin, jamais en argument ;
+- mot de passe lu sans écho sur le TTY ou par stdin, jamais en argument ; à la création initiale, une **double validation** est exigée (mode TTY : les deux saisies sont redemandées en boucle en cas d’écart ; mode `--security-password-stdin` : **deux lignes** sur stdin, échec explicite en cas d’écart ou de confirmation absente) ;
 - drop-ins `MLC_SECURITY_CREDENTIALS_FILE` et `NETCFG_HOST` ;
 - redémarrage puis validation du service, des quatre helpers, des sudoers, des permissions, des endpoints HTTP, des sept ports ServerCOM et d’un login réel via `:3000` ;
 - aucune modification de la politique UFW.
@@ -115,13 +129,16 @@ Le mot de passe demandé est :
 - le mot de passe courant lorsque les credentials existent et sont préservés ;
 - un nouveau mot de passe si `--reset-security-credentials` est explicitement ajouté.
 
-Pour une automatisation où stdin est maîtrisé :
+Pour une automatisation où stdin est maîtrisé, la **création initiale** attend **deux lignes** : le mot de passe puis sa confirmation. Un écart, ou une seconde ligne absente, fait échouer le script explicitement (code 1) — un pipe ne peut pas re-demander une saisie :
 
 ```bash
-printf '%s' "$MLC_SECURITY_PASSWORD" | sudo sh installateur/install-servercom-complete.sh \
+printf '%s\n' "$MLC_SECURITY_PASSWORD" "$MLC_SECURITY_PASSWORD" | \
+  sudo sh installateur/install-servercom-complete.sh \
   --security-login admin \
   --security-password-stdin
 ```
+
+Lorsqu’un mot de passe existe déjà et est seulement validé (credentials préservés), **une seule ligne** suffit : elle sert à tester réellement la connexion via `:3000`, sans confirmation.
 
 Le script lie Network Manager à `127.0.0.1` par défaut, conformément au contrat du point d’entrée unique `:3000`. Un bind `0.0.0.0` reste une dérogation explicite ; il est incompatible avec la validation v4 des ports internes :
 

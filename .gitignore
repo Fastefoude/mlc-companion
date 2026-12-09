@@ -22,6 +22,9 @@
 node_modules/
 !/ServerCOM/mlc-agent/node_modules/
 
+# Artefact de bundle (binaire volumineux, régénéré par `npm run bundle`).
+/ServerCOM/dist/
+
 # Secrets et configuration locale — jamais versionnés.
 # Ligne ci-dessous : magasin de credentials opérateur local de MLC Centrale.
 /MLC Centrale/...json

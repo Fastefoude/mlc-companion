@@ -17,6 +17,9 @@
 # install-servercom.sh et install-mlc-agent.sh) : aucune logique d'installation n'est refondue ici.
 set -eu
 
+# Un CDPATH hérité fausserait les résolutions de chemins (cd dans les substitutions).
+unset CDPATH
+
 KIOSK_ROTATION=270
 KIOSK_OUTPUT=
 # Repli documenté (procédure v4 §4 : DSI-1 observé sur le Pi) utilisé SEULEMENT si aucun
@@ -28,7 +31,7 @@ TEST_MODE=${MLC_PI5_TEST_MODE:-0}
 DRY_RUN=0
 SKIP_MLC_AGENT=0
 PASSWORD_STDIN=0
-SECURITY_LOGIN=admin
+SECURITY_LOGIN="admin"
 
 log() { printf '[pi5-lite] %s\n' "$*"; }
 warn() { printf '[pi5-lite] AVERTISSEMENT: %s\n' "$*"; }
@@ -46,7 +49,9 @@ Options:
   --kiosk-rotation N       rotation d'affichage 0, 90, 180 ou 270 (défaut: 270)
   --kiosk-output NAME      force le connecteur (ex. DSI-0); sinon détection DRM card*-DSI-*
   --security-login LOGIN   identifiant Security (défaut: admin)
-  --security-password-stdin lit le mot de passe Security sur stdin (sans confirmation)
+  --security-password-stdin mode Security : création initiale = DEUX lignes sur stdin
+      (mot de passe puis confirmation, écart = échec explicite) ; validation d'un
+      mot de passe existant = UNE ligne
   --skip-mlc-agent         n installe pas le client mlc-agent
   --dry-run                affiche le plan, ne modifie rien
   -h, --help               affiche cette aide
@@ -90,7 +95,7 @@ done
 # ---------------------------------------------------------------------------
 if [ "$TEST_MODE" = "1" ]; then
   [ -n "$PI5_ROOT" ] && [ -d "$PI5_ROOT" ] || fail "MLC_PI5_TEST_MODE exige MLC_PI5_ROOT non vide"
-  CANONICAL_ROOT=$(CDPATH= cd -- "$PI5_ROOT" 2>/dev/null && pwd -P) || fail "MLC_PI5_ROOT invalide"
+  CANONICAL_ROOT=$(cd -- "$PI5_ROOT" 2>/dev/null && pwd -P) || fail "MLC_PI5_ROOT invalide"
   [ "$CANONICAL_ROOT" != "/" ] || fail "MLC_PI5_TEST_MODE refuse la racine /"
   [ -f "$CANONICAL_ROOT/.pi5-install-harness" ] || \
     fail "MLC_PI5_TEST_MODE exige le marqueur .pi5-install-harness dans le root isolé"
@@ -105,7 +110,7 @@ else
   [ "$(id -u)" -eq 0 ] || [ "$DRY_RUN" -eq 1 ] || fail "Exécuter avec sudo"
 fi
 
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+SCRIPT_DIR=$(cd -- "$(dirname -- "$0")" && pwd -P)
 ARTIFACT_DIR=$SCRIPT_DIR/..
 COMPLETE_INSTALLER=$SCRIPT_DIR/install-servercom-complete.sh
 
@@ -202,6 +207,7 @@ elif [ "$TEST_MODE" = "1" ]; then
   install_owned_dir "$KIOSK_HOME/.config" 0700
   install_owned_dir "$LABWC_DIR" 0700
   mkdir -p "$GETTY_DIR"
+  # shellcheck disable=SC1007,SC2016
   printf '%s\n' '[Service]' 'ExecStart=' \
     'ExecStart=-/sbin/agetty --autologin kiosk --noclear %I $TERM' \
     > "$GETTY_DIR/override.conf"
@@ -215,6 +221,7 @@ else
   install_owned_dir "$KIOSK_HOME/.config" 0700
   install_owned_dir "$LABWC_DIR" 0700
   install -d -m 0755 "$GETTY_DIR"
+  # shellcheck disable=SC1007,SC2016
   printf '%s\n' '[Service]' 'ExecStart=' \
     'ExecStart=-/sbin/agetty --autologin kiosk --noclear %I $TERM' \
     > "$GETTY_DIR/override.conf"
@@ -296,6 +303,7 @@ KIOSK_EOF
 
   # labwc uniquement dans la session kiosk de TTY1, sans duplication.
   if ! grep -Fq 'exec dbus-run-session labwc' "$KIOSK_HOME/.profile" 2>/dev/null; then
+    # shellcheck disable=SC2016
     printf '%s\n' '' \
       'if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then' \
       '  exec dbus-run-session labwc' \

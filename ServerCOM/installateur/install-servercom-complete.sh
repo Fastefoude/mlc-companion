@@ -43,8 +43,12 @@ Options:
 Sans --security-password-stdin, le mot de passe est demandé sans écho sur le TTY.
 À la CRÉATION initiale (ou remplacement explicite), une confirmation est demandée :
 les deux saisies doivent être identiques, sinon les deux sont redemandées en boucle.
+En mode --security-password-stdin, la CRÉATION attend DEUX lignes sur stdin (le mot de
+passe puis sa confirmation) ; tout écart échoue explicitement (exit 1) sans re-demande,
+un pipe ne pouvant pas re-prompter.
 Si des credentials existent déjà, ils sont préservés et le mot de passe saisi
-sert uniquement à valider réellement la connexion (pas de confirmation alors).
+sert uniquement à valider réellement la connexion : UNE seule ligne est alors lue
+(pas de confirmation dans ce cas).
 EOF
 }
 
@@ -174,11 +178,24 @@ read_security_password() {
 }
 
 # Double validation — uniquement à la CRÉATION initiale (décision administrateur 2026-12-09).
-# En cas d'écart entre les deux saisies, les DEUX sont redemandées en boucle (jamais de
-# sortie en échec sec : une faute de frappe ne doit pas verrouiller l'installation).
-# En mode --security-password-stdin, l'entrée est unique et explicite (pas de confirmation).
+# Mode TTY : en cas d'écart entre les deux saisies, les DEUX sont redemandées en boucle
+# (jamais de sortie en échec sec : une faute de frappe ne doit pas verrouiller l'installation).
+# Mode --security-password-stdin : DEUX lignes sont attendues (mot de passe puis confirmation).
+# Un pipe ne peut pas re-prompter : tout écart (ou confirmation absente) est un échec explicite.
 confirm_security_password_creation() {
-  [ "$PASSWORD_STDIN" -eq 0 ] || return 0
+  if [ "$PASSWORD_STDIN" -eq 1 ]; then
+    CONFIRMED=
+    IFS= read -r CONFIRMED || true
+    if [ -z "$CONFIRMED" ]; then
+      fail "Confirmation du mot de passe Security absente sur stdin (deux lignes attendues: mot de passe puis confirmation)"
+    fi
+    if [ "$CONFIRMED" != "$SECURITY_PASSWORD" ]; then
+      CONFIRMED=
+      fail "Les deux lignes fournies sur stdin diffèrent (mot de passe puis confirmation); aucun credential n'a été créé"
+    fi
+    CONFIRMED=
+    return 0
+  fi
   [ -r /dev/tty ] || return 0
   while :; do
     printf 'Confirmation du mot de passe (creation initiale) : ' >/dev/tty

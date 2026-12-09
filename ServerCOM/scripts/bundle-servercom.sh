@@ -21,6 +21,9 @@
 #   SERVERCOM_BUNDLE_OUT            dossier de sortie (défaut : dist)
 set -eu
 
+# Un CDPATH hérité fausserait les résolutions de chemins (cd dans les substitutions).
+unset CDPATH
+
 TAG=${1:-v0.0.1}
 REPO=${SERVERCOM_BUNDLE_REPO:-git@github.com:Fastefoude/mlc-companion.git}
 EXPECT_COMMIT=${SERVERCOM_BUNDLE_EXPECT_COMMIT:-a53ce9ac0de2904aa8fa0aba6b41a20b7fe13359}
@@ -28,6 +31,20 @@ OUT_DIR=${SERVERCOM_BUNDLE_OUT:-dist}
 
 log() { printf '[bundle] %s\n' "$*"; }
 fail() { printf '[bundle] ERREUR: %s\n' "$*" >&2; exit 1; }
+
+# Le clone est fait hors du dépôt de préparation : sans cette reprise, une identité SSH
+# configurée localement (core.sshCommand) serait perdue à l'extérieur de l'arbre.
+if [ -n "${SERVERCOM_BUNDLE_SSH_COMMAND:-}" ]; then
+  GIT_SSH_COMMAND=$SERVERCOM_BUNDLE_SSH_COMMAND
+  export GIT_SSH_COMMAND
+else
+  ORIGIN_SSH_COMMAND=$(git config --get core.sshCommand 2>/dev/null || true)
+  if [ -n "$ORIGIN_SSH_COMMAND" ]; then
+    GIT_SSH_COMMAND=$ORIGIN_SSH_COMMAND
+    export GIT_SSH_COMMAND
+    log "Identité SSH reprise de la configuration locale (core.sshCommand)"
+  fi
+fi
 
 for required_command in git npm tar sha256sum awk mktemp; do
   command -v "$required_command" >/dev/null 2>&1 || fail "Commande requise absente: $required_command"
@@ -48,9 +65,9 @@ TAG_COMMIT=$(printf '%s\n' "$TAG_REFS" | awk '!/\^\{\}/ { print $1; exit }')
 log "Tag $TAG vérifié sur le distant: $TAG_COMMIT"
 
 mkdir -p "$OUT_DIR"
-OUT_ABS=$(CDPATH= cd -- "$OUT_DIR" && pwd -P)
+OUT_ABS=$(cd -- "$OUT_DIR" && pwd -P)
 STAMP=$(date +%Y%m%d-%H%M%S)
-ARCHIVE=servercom-bundle-$TAG-$STAMP.tar.gz
+ARCHIVE="servercom-bundle-$TAG-$STAMP.tar.gz"
 
 WORK=$(mktemp -d)
 cleanup() { rm -rf "$WORK"; }

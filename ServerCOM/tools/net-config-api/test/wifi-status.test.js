@@ -76,3 +76,41 @@ test("calculateWifiStatus retourne OFF quand les services AP sont désactivés m
   assert.equal(result.desiredState, "disabled");
   assert.deepEqual(result.diagnostics, []);
 });
+
+test("calculateWifiStatus retourne OFF sur une image neuve : wlan0 encore géré par NetworkManager n'est pas un défaut", () => {
+  const result = calculateWifiStatus({
+    configured: false,
+    ownership: { networkManagerManaged: true, unmanagedRulePresent: false },
+    services: {
+      networkd: { active: true, enabled: true, failed: false },
+      hostapd: { active: false, enabled: false, failed: false },
+      dnsmasq: { active: false, enabled: false, failed: false },
+    },
+    runtime: { exists: true, up: false, carrier: false, addresses: [] },
+    apAddress: null,
+  });
+
+  assert.equal(result.state, "OFF");
+  assert.equal(result.desiredState, "disabled");
+  assert.deepEqual(result.diagnostics, []);
+});
+
+test("calculateWifiStatus conserve le diagnostic d'ownership dès que le Wi-Fi est configuré", () => {
+  const result = calculateWifiStatus({
+    configured: true,
+    ownership: { networkManagerManaged: true, unmanagedRulePresent: false },
+    services: {
+      networkd: { active: true, enabled: true, failed: false },
+      hostapd: { active: false, enabled: false, failed: false },
+      dnsmasq: { active: false, enabled: false, failed: false },
+    },
+    runtime: { exists: true, up: false, carrier: false, addresses: [] },
+    apAddress: "10.0.0.1/24",
+  });
+
+  assert.equal(result.state, "DEGRADED");
+  assert.equal(
+    result.diagnostics.some((item) => item.code === "WIFI_NETWORKMANAGER_OWNS_WLAN0"),
+    true
+  );
+});

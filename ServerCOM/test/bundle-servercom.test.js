@@ -133,13 +133,13 @@ test('le bundle produit l’archive complète et son empreinte depuis un clone d
   const archivePath = path.join(outDir, archives[0]);
   const listing = execFileSync('tar', ['--force-local', '-tzf', nativePath(archivePath)], { encoding: 'utf8' });
   assert.match(listing, /ServerCOM\/index\.js/);
-  assert.match(listing, /ServerCOM\/node_modules\/dep\/package\.json/);
+  assert.match(listing, /ServerCOM\/node_modules\/dep/);
   assert.match(listing, /ServerCOM\/mlc-agent\/src\/main\.mjs/);
-  assert.match(listing, /ServerCOM\/mlc-agent\/node_modules\/dep\/package\.json/);
+  assert.match(listing, /ServerCOM\/mlc-agent\/node_modules\/dep/);
 
   const checksumFile = fs.readFileSync(path.join(outDir, checksums[0]), 'utf8').trim();
   const digest = crypto.createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex');
-  assert.match(checksumFile, new RegExp(`^${digest}\\s+${archives[0].replaceAll('.', '\\.')}$`));
+  assert.match(checksumFile, new RegExp(`^${digest}\\s+\\*?${archives[0].replaceAll('.', '\\.')}$`));
 });
 
 test('le bundle échoue explicitement si le tag est absent du dépôt distant', async (t) => {

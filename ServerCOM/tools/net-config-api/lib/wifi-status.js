@@ -23,8 +23,15 @@ function calculateWifiStatus(input) {
     (service) => service?.active
   );
   const apAddressPresent = (runtime.addresses || []).includes(input.apAddress);
+  // L'ownership de wlan0 n'est un défaut que si le Wi-Fi local doit être actif : sur une
+  // image neuve (Wi-Fi désactivé à l'installation), wlan0 encore géré par NetworkManager
+  // est l'état attendu et ne doit pas produire un diagnostic d'erreur.
+  const wifiExpectedActive = input.configured === true || desiredState === "enabled";
 
-  if (ownership.networkManagerManaged || !ownership.unmanagedRulePresent) {
+  if (
+    wifiExpectedActive &&
+    (ownership.networkManagerManaged || !ownership.unmanagedRulePresent)
+  ) {
     diagnostics.push({
       code: "WIFI_NETWORKMANAGER_OWNS_WLAN0",
       severity: "error",
