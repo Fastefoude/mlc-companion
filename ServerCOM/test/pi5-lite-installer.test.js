@@ -73,6 +73,25 @@ test('l’orchestrateur ne touche pas au Wi-Fi et appelle les scripts existants'
   assert.match(script, /card\*-DSI-\*/);
 });
 
+test('bootstrap complet (0a/0b/0c) : pré-requis, Companion, réseau (décision admin 2026-12-09)', () => {
+  const script = readInstaller();
+  // 0a : pré-requis système installés si manquants (NodeSource 22, apt, raspi-config).
+  assert.match(script, /deb\.nodesource\.com\/setup_22\.x/);
+  assert.match(script, /raspi-config nonint do_spi 0/);
+  assert.match(script, /raspi-config nonint do_i2c 0/);
+  assert.match(script, /raspi-config nonint do_wifi_country FR/);
+  // 0b : Companion installé si absent (plus de simple garde-fou d'échec).
+  assert.match(script, /companion-pi\/main\/install\.sh/);
+  assert.doesNotMatch(script, /companion\.service introuvable : installer Bitfocus Companion \(v4 §7\) avant de relancer/);
+  // 0c : LAN fixe paramétrable, WAN jamais basculé en fixe automatiquement.
+  assert.match(script, /--lan-address/);
+  assert.match(script, /ipv4\.method manual ipv4\.addresses "\$LAN_ADDRESS"/);
+  assert.doesNotMatch(script, /SSH_IFACE.*ipv4\.method manual/);
+  // Idempotence : relancer ne doit rien casser.
+  assert.match(script, /dpkg-query -W/);
+  assert.match(script, /nmcli connection show "\$LAN_CONN"/);
+});
+
 test('kiosk adaptatif : connecteur DSI détecté, rotation par défaut 270, autostart et rc.xml conformes', async (t) => {
   const { sandbox, drmDir } = makeSandbox();
   t.after(() => fs.rmSync(sandbox, { recursive: true, force: true }));

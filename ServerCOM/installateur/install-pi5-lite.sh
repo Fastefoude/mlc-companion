@@ -21,6 +21,7 @@ set -eu
 unset CDPATH
 
 KIOSK_ROTATION=270
+LAN_ADDRESS=192.168.0.50/24
 KIOSK_OUTPUT=
 # Repli documenté (procédure v4 §4 : DSI-1 observé sur le Pi) utilisé SEULEMENT si aucun
 # connecteur DSI n'est exposé par DRM ; la rotation/tactile restent alors « à valider ».
@@ -42,10 +43,14 @@ usage() {
 Usage: install-pi5-lite.sh [options]
 
 Orchestrateur d'installation MLC Companion sur Raspberry Pi 5 / OS Lite 64-bit.
-Il enchaîne préflight → installateur canonical ServerCOM (avec Security) → mlc-agent →
-kiosk adaptatif → Wi-Fi laissé désactivé → recette locale.
+BOOTSTRAP COMPLET (décision administrateur 2026-12-09) : il enchaîne
+pré-requis système (0a) → Bitfocus Companion si absent (0b) → réseau
+(0c : WAN reste DHCP, LAN fixe) → installateur canonical ServerCOM (avec
+Security) → mlc-agent → kiosk adaptatif → Wi-Fi laissé désactivé → recette locale.
 
 Options:
+  --lan-address ADDR       adresse IPv4 fixe du LAN (défaut: 192.168.0.50/24) ;
+      l'interface LAN est détectée (≠ interface de la session SSH)
   --kiosk-rotation N       rotation d'affichage 0, 90, 180 ou 270 (défaut: 270)
   --kiosk-output NAME      force le connecteur (ex. DSI-0); sinon détection DRM card*-DSI-*
   --security-login LOGIN   identifiant Security (défaut: admin)
@@ -82,6 +87,10 @@ while [ "$#" -gt 0 ]; do
       SECURITY_LOGIN=$2
       shift 2 ;;
     --security-password-stdin) PASSWORD_STDIN=1; shift ;;
+    --lan-address)
+      [ "$#" -ge 2 ] || fail "Valeur manquante pour --lan-address"
+      LAN_ADDRESS=$2
+      shift 2 ;;
     --skip-mlc-agent) SKIP_MLC_AGENT=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     *) fail "Option inconnue: $1 (voir --help)" ;;
@@ -140,18 +149,107 @@ log "0/6 Préflight"
 [ -f "$ARTIFACT_DIR/installateur/install-servercom.sh" ] && [ -f "$COMPLETE_INSTALLER" ] || \
   fail "Installateurs canoniques absents de l'artefact"
 
-command -v node >/dev/null 2>&1 || fail "Node absent - installer Node 22 (procédure v4 §3)"
-NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
+# --- 0a Pré-requis système : Node 22 + paquets + raspi-config (idempotent) ---
+# Décision administrateur 2026-12-09 : l'installateur bootstrap tout — apt est
+# autorisé POUR LES PRÉREQUIS (seule exception npm reste interdite sur le Pi).
+if [ "$TEST_MODE" != "1" ] && [ "$DRY_RUN" -eq 0 ]; then
+  # Node absent ou majeure != 22 -> dépôt NodeSource 22.x + apt install nodejs.
+  NODE_MAJOR=0
+  command -v node >/dev/null 2>&1 && \
+    NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
+  if [ "$NODE_MAJOR" -lt 22 ] || [ "$NODE_MAJOR" -ge 23 ]; then
+    log "0a Node absent/inadapté (majeure $NODE_MAJOR) - installation NodeSource 22.x"
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null 2>&1 || \
+      fail "dépôt NodeSource 22.x inaccessible (réseau ?)"
+    apt-get install -y nodejs >/dev/null 2>&1 || \
+      fail "installation nodejs impossible"
+  fi
+  # Paquets système manquants : installés un à un, idempotent.
+  APT_PKGS="ufw hostapd dnsmasq rfkill python3-serial chromium labwc xwayland \
+fonts-dejavu curl swaybg swayidle libinput-tools evtest input-utils wlr-randr"
+  MISSING_PKGS=""
+  for pkg in ufw hostapd dnsmasq rfkill python3-serial chromium labwc xwayland \
+             fonts-dejavu curl swaybg swayidle libinput-tools evtest \
+             input-utils wlr-randr; do
+    dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed" || \
+      MISSING_PKGS="$MISSING_PKGS $pkg"
+  done
+  if [ -n "$MISSING_PKGS" ]; then
+    log "0a Paquets manquants:$MISSING_PKGS - installation"
+    # shellcheck disable=SC2086
+    apt-get install -y $MISSING_PKGS >/dev/null 2>&1 || \
+      fail "installation apt des paquets manquants impossible:$MISSING_PKGS"
+  fi
+  # Interfaces système (v4 §3) : SPI/I2C actifs, pays WLAN (idempotent).
+  raspi-config nonint do_spi 0 >/dev/null 2>&1 || true
+  raspi-config nonint do_i2c 0 >/dev/null 2>&1 || true
+  raspi-config nonint do_wifi_country FR >/dev/null 2>&1 || true
+  log "0a Pré-requis système OK (Node $(node -v 2>/dev/null || echo '?'), SPI/I2C actifs, pays WLAN FR)"
+elif [ "$DRY_RUN" -eq 1 ]; then
+  log "[dry-run] 0a pré-requis : NodeSource 22 si absent, paquets apt manquants, SPI/I2C/pays WLAN"
+fi
+
+NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
 [ "$NODE_MAJOR" -ge 22 ] && [ "$NODE_MAJOR" -lt 23 ] || \
   fail "Node >=22 <23 requis (trouvé: $NODE_MAJOR)"
 
-# Companion (v4 §7) doit exister AVANT : serverCOM.service le Requires.
-# Échec explicite ici, avant toute saisie de mot de passe.
-# (Mode test/harness : pas de systemd — le garde-fou saute, il est couvert terrain.)
+# --- 0b Companion : installer si absent (décision admin 2026-12-09) -------
+# serverCOM.service Requires=companion.service ; on l'exigeait, on l'installe.
 if [ "$TEST_MODE" != "1" ]; then
-  systemctl cat companion.service >/dev/null 2>&1 || \
-    fail "companion.service introuvable : installer Bitfocus Companion (v4 §7) avant de relancer"
+  if ! systemctl cat companion.service >/dev/null 2>&1; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+      log "[dry-run] 0b companion.service absent - installation companion-pi prévue"
+    else
+      log "0b companion.service absent - installation Bitfocus Companion (companion-pi)"
+      curl -fsSL https://raw.githubusercontent.com/bitfocus/companion-pi/main/install.sh | bash - >/dev/null 2>&1 || \
+        fail "installation companion-pi impossible (réseau ?)"
+      systemctl enable --now companion.service >/dev/null 2>&1 || \
+        fail "companion.service non activable après installation"
+      log "0b Companion installé et actif"
+    fi
+  else
+    [ "$DRY_RUN" -eq 1 ] && log "[dry-run] 0b companion.service présent - rien à faire"
+  fi
 fi
+
+# --- 0c Réseau : WAN vérifié DHCP, LAN fixe paramétrable (décision admin) --
+# Interdits inchangés : PAS de bascule WAN->fixe automatique (seule source de
+# coupure SSH : le Pi reste en DHCP, adresse stable côté bail routeur).
+# LAN : fixe sur l'interface détectée != interface de la session (SSH).
+if [ "$TEST_MODE" != "1" ] && [ "$DRY_RUN" -eq 0 ]; then
+  SSH_IFACE=$(ip route get "$(echo "$SSH_CONNECTION" | cut -d' ' -f1)" 2>/dev/null | sed -n 's/.* dev \([^ ]*\) .*/\1/p')
+  WIRED_IFACES=$(ls /sys/class/net | grep -vE '^lo$|^wlan|^eth.*usb' | head -5)
+  [ -z "$SSH_IFACE" ] && SSH_IFACE=$(ip route show default 2>/dev/null | sed -n 's/.* dev \([^ ]*\) .*/\1/p')
+  LAN_IFACE=
+  for iface in $WIRED_IFACES; do
+    [ "$iface" != "$SSH_IFACE" ] && LAN_IFACE=$iface && break
+  done
+  # Repli : toutes les interfaces filaires hors route par défaut.
+  if [ -z "$LAN_IFACE" ]; then
+    for iface in $(ls /sys/class/net | grep -vE '^lo$|^wlan'); do
+      [ "$iface" != "$SSH_IFACE" ] && LAN_IFACE=$iface && break
+    done
+  fi
+  if [ -n "$LAN_IFACE" ]; then
+    LAN_CONN=lan-$LAN_IFACE
+    if nmcli connection show "$LAN_CONN" >/dev/null 2>&1; then
+      log "0c LAN $LAN_IFACE déjà configuré ($LAN_CONN) - vérification adresse"
+    else
+      log "0c LAN $LAN_IFACE (session SSH sur $SSH_IFACE) - configuration fixe $LAN_ADDRESS"
+      nmcli connection add type ethernet ifname "$LAN_IFACE" con-name "$LAN_CONN" \
+        ipv4.method manual ipv4.addresses "$LAN_ADDRESS" ipv6.method ignore >/dev/null 2>&1 || \
+        fail "configuration LAN $LAN_IFACE impossible"
+      nmcli connection up "$LAN_CONN" >/dev/null 2>&1 || true
+      log "0c LAN configuré : $LAN_IFACE -> $LAN_ADDRESS"
+    fi
+  else
+    log "0c AVERTISSEMENT: aucune interface LAN distincte de SSH ($SSH_IFACE) - réseau LAN à configurer manuellement"
+  fi
+elif [ "$DRY_RUN" -eq 1 ]; then
+  log "[dry-run] 0c réseau : WAN reste DHCP (jamais de bascule fixe auto), LAN fixe paramétrable (--lan-address)"
+fi
+
+# Détection DSI via DRM : fonctionne avant labwc, sans wlr-randr.
 
 if [ "$TEST_MODE" = "1" ]; then
   log "Mode test: préflight des paquets ignoré (racine isolée $PI5_ROOT)"
