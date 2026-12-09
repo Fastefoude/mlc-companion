@@ -70,8 +70,8 @@ sudo tar xzf servercom-bundle-v0.0.2-*.tar.gz -C /opt/mlc-staging
 
 > Depuis l'installateur bootstrap (v0.0.3-dev), **tout est automatisé** :
 > pré-requis système, Bitfocus Companion, réseau Ethernet, installation MLC Companion.
-> Les anciennes étapes manuelles (§6-§8 de la v0.0.2) sont remplacées par les
-> étapes 0a/0b/0c du script — elles restent documentées ci-dessous en repli.
+> Les anciennes étapes manuelles (pré-requis, installation Companion, réseau) de la
+> v0.0.2 sont remplacées par les étapes 0a/0b/0c du script.
 
 ```bash
 cd /opt/mlc-staging/ServerCOM
@@ -135,7 +135,7 @@ Rien n'est actif avant ta demande : c'est le comportement voulu.
 
 | Symptôme | Diagnostic | Réponse |
 |---|---|---|
-| `companion.service introuvable` à l'installe | Companion non installé | l'installateur ≥ v0.0.3-dev l'installe seul (0b) ; sinon §7 puis relancer |
+| `companion.service introuvable` à l'installe | Companion non installé | l'installateur ≥ v0.0.3-dev l'installe seul (0b) ; sinon installer Bitfocus Companion puis relancer |
 | tactile absent (`Goodix ... -121` dans `dmesg`) | connectique nappe / timing de probe | débrancher/rebrancher la nappe ; sinon attendre `goodix-reprobe.service` (~10 s après boot) |
 | LAN ne change pas dans l'UI | v0.0.2 corrige ce bug ; vérifier la version déployée | redéployer l'archive de la bonne version |
 | Wi-Fi activation échoue (`networkctl reload` exit 1) | NetworkManager ne relit pas sa règle unmanaged-wlan0 / hostapd masqué | installateur ≥ v0.0.2 : les deux corrigés à l'étape 5/6 |
