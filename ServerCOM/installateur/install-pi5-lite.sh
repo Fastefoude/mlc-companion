@@ -249,6 +249,22 @@ elif [ "$DRY_RUN" -eq 1 ]; then
   log "[dry-run] 0c réseau : WAN reste DHCP (jamais de bascule fixe auto), LAN fixe paramétrable (--lan-address)"
 fi
 
+# --- 0d Boot sans attendre Internet : désactiver les wait-online -----------
+# Reprise du correctif v4 §6.1 / v2 §8.9 : sans accès Internet sur le WAN ou
+# sans porteuse sur le LAN, *-wait-online bloque network-online.target ~2 min
+# et retarde Companion/serverCOM/mlc-agent (donc le kiosk) au démarrage.
+# Le kiosk et l'agent fonctionnent sur le réseau local : ils doivent démarrer
+# même sans Internet ; kiosk.sh boucle déjà jusqu'à disponibilité du backend.
+if [ "$TEST_MODE" != "1" ] && [ "$DRY_RUN" -eq 0 ]; then
+  systemctl disable --now systemd-networkd-wait-online.service >/dev/null 2>&1 || true
+  systemctl reset-failed systemd-networkd-wait-online.service >/dev/null 2>&1 || true
+  systemctl disable --now NetworkManager-wait-online.service >/dev/null 2>&1 || true
+  systemctl reset-failed NetworkManager-wait-online.service >/dev/null 2>&1 || true
+  log "0d wait-online désactivés (systemd-networkd + NetworkManager) : démarrage sans exiger Internet"
+elif [ "$DRY_RUN" -eq 1 ]; then
+  log "[dry-run] 0d désactivation systemd-networkd-wait-online / NetworkManager-wait-online prévue"
+fi
+
 # Détection DSI via DRM : fonctionne avant labwc, sans wlr-randr.
 
 if [ "$TEST_MODE" = "1" ]; then

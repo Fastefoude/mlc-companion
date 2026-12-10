@@ -13,19 +13,20 @@
   - **écran tactile branché sur DSI** avant l'installation ;
   - le Pi joignable en SSH depuis l'ordinateur de préparation.
 - **Ordinateur de préparation** : `git`, `node` ≥22 <23, `npm`, `scp`, `sha256sum` (ou équivalent).
-- **Authentification GitHub** fonctionnelle (dépôt privé) : clé SSH enregistrée ou token.
+- **Accès au dépôt GitHub** : le dépôt est **public** (décision administrateur
+  2026-12-10) — aucun compte, clé SSH ni token GitHub n'est requis pour cloner.
 - Si l'ordi n'a pas de clé SSH vers le Pi : ajouter sa **clé publique** dans le
   `~/.ssh/authorized_keys` du Pi (compte créé dans Imager).
 
 ## 1. Récupérer le dépôt (depuis n'importe quel ordi)
 
 ```bash
-git clone --branch v0.0.2 --depth 1 git@github.com:Fastefoude/mlc-companion.git
+git clone --branch v0.0.2 --depth 1 https://github.com/Fastefoude/mlc-companion.git
 cd mlc-companion/ServerCOM
 ```
 
-> Alternatives : `https://github.com/Fastefoude/mlc-companion.git` (token), ou la
-> dernière version (`main`) sans `--branch`.
+> Alternatives : la dernière version figée (`main`) sans `--branch`, ou un tag
+> de travail plus récent (`dev` pour les recettes en cours).
 
 ## 2. Préparer l'ordinateur (une seule fois)
 

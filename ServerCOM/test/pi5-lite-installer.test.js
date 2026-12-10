@@ -87,6 +87,9 @@ test('bootstrap complet (0a/0b/0c) : pré-requis, Companion, réseau (décision 
   assert.match(script, /--lan-address/);
   assert.match(script, /ipv4\.method manual ipv4\.addresses "\$LAN_ADDRESS"/);
   assert.doesNotMatch(script, /SSH_IFACE.*ipv4\.method manual/);
+  // 0d : wait-online désactivés — le kiosk doit démarrer sans Internet (v4 §6.1).
+  assert.match(script, /systemctl disable --now systemd-networkd-wait-online\.service/);
+  assert.match(script, /systemctl disable --now NetworkManager-wait-online\.service/);
   // Idempotence : relancer ne doit rien casser.
   assert.match(script, /dpkg-query -W/);
   assert.match(script, /nmcli connection show "\$LAN_CONN"/);

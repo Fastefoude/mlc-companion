@@ -4,6 +4,12 @@ Document préparé par le chantier 1 (2026-12-09). Il décrit la structure du
 dépôt, les conventions de commit et la procédure de connexion du remote, qui
 reste **à la charge de l'administrateur**.
 
+**Visibilité** : le dépôt est **public** depuis le 2026-12-10 (décision
+administrateur). Le clonage en lecture ne requiert aucune authentification ;
+l'authentification (clé SSH ou token) ne sert qu'aux `push`. Le périmètre
+versionné et les exclusions du `.gitignore` (secrets, vault) sont inchangés et
+l'historique a été audité avant bascule : aucun secret commité.
+
 ## 1. Structure
 
 Un seul dépôt racine, ici :
