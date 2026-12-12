@@ -22,6 +22,25 @@ test('le relais désactivé ne contacte pas InfluxDB et expose un état neutre',
   assert.deepEqual(relay.metrics(), { failures: 0, queued: 0, oldestQueuedAgeMilliseconds: null })
 })
 
+test('le relais refuse une URL InfluxDB externe avant tout appel fetch', () => {
+  let calls = 0
+
+  assert.throws(
+    () => createInfluxEventsRelay({
+      config: {
+        url: 'https://outside.example',
+        org: 'mlc',
+        bucket: 'mlc_agent_events',
+        token: 'token-sentinel',
+      },
+      fetch: async () => { calls += 1 },
+    }),
+    /URL InfluxDB doit viser le relais local/,
+  )
+
+  assert.equal(calls, 0)
+})
+
 test('le relais écrit un événement expurgé avec l horodatage d ingestion InfluxDB', async () => {
   const calls = []
   const relay = createInfluxEventsRelay({
