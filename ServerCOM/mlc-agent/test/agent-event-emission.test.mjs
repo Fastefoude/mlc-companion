@@ -12,7 +12,6 @@ test('le runtime émet reboot_executed post-boot via le client télémétrie ave
     bootIdentity: { read: async () => '33333333-3333-4333-8333-333333333333' },
     createLoop: () => ({ async runOnce() {} }),
     createTelemetry: () => ({ async publish() {}, async publishEvents(input) { emitted.push(input); return { accepted: true } } }),
-    createId: () => '22222222-2222-4222-8222-222222222222',
     now: () => new Date('2030-01-15T12:00:00.000Z'),
     timers,
     logger: { info() {} },
@@ -21,9 +20,45 @@ test('le runtime émet reboot_executed post-boot via le client télémétrie ave
   await runtime.start()
   assert.deepEqual(emitted, [{
     configuration: { formatVersion: 1, enabled: true, rebootEnabled: false, central: { baseUrl: 'https://mlc-central.invalid' }, device: null },
-    events: [{ eventId: '22222222-2222-4222-8222-222222222222', type: 'reboot_executed', occurredAt: '2030-01-15T12:00:00.000Z', payload: { bootId: '33333333-3333-4333-8333-333333333333' } }],
+    events: [{ eventId: '33333333-3333-4333-8333-333333333333', type: 'reboot_executed', occurredAt: '2030-01-15T12:00:00.000Z', payload: { bootId: '33333333-3333-4333-8333-333333333333' } }],
   }])
   assert.doesNotMatch(JSON.stringify(emitted), /token|code|key|path/i)
+})
+
+
+test('le runtime n émet reboot_executed qu une fois par boot et conserve son eventId entre redémarrages', async () => {
+  const bootA = '33333333-3333-4333-8333-333333333333'
+  const bootB = '44444444-4444-4444-8444-444444444444'
+  const emitted = []
+  const timers = { setTimeout() { return { unref() {} } }, clearTimeout() {} }
+  const createRuntime = (bootId) => createMlcAgentRuntime({
+    configuration: Object.freeze({ formatVersion: 1, enabled: true, rebootEnabled: false, central: Object.freeze({ baseUrl: 'https://mlc-central.invalid' }), device: null }),
+    bootstrapExists: () => false,
+    bootIdentity: { read: async () => bootId },
+    createLoop: () => ({ async runOnce() {} }),
+    createTelemetry: () => ({ async publish() {}, async publishEvents(input) { emitted.push(input); return { accepted: true } } }),
+    now: () => new Date('2030-01-15T12:00:00.000Z'),
+    timers,
+    logger: { info() {} },
+  })
+
+  const runtime = createRuntime(bootA)
+  await runtime.start()
+  await runtime.stop()
+  await runtime.start()
+  await runtime.stop()
+  assert.equal(emitted.length, 1, 'un stop/start avec le même boot ne doit pas réémettre l événement')
+
+  const changedBootRuntime = createRuntime(bootB)
+  await changedBootRuntime.start()
+  assert.equal(emitted.length, 2, 'un bootId différent doit autoriser un nouvel événement')
+  assert.notEqual(emitted[0].events[0].eventId, emitted[1].events[0].eventId)
+
+  const restartedServiceRuntime = createRuntime(bootA)
+  await restartedServiceRuntime.start()
+  assert.equal(emitted.length, 3, 'un nouveau runtime retente best-effort l événement du boot courant')
+  assert.equal(emitted[2].events[0].eventId, emitted[0].events[0].eventId,
+    'un redémarrage du service doit conserver l eventId déterministe du boot')
 })
 
 test('le client d’événements rejette un payload sensible avant toute requête mTLS', async () => {

@@ -37,12 +37,12 @@ cdda46070051243056bf4a4d7e5323bf585663c60e52b4f27fcab9c49083d0a4 *./src/privileg
 16fb52b13b39ea3a748828658165a2277dc09490a36bc8c23f8beac00b16c11f *./src/reboot-prerequisites.mjs
 994bb541729eabfa9618fc05a13d468e1489086e2a432d28f77f26d5e4190499 *./src/reboot-privileged-client.mjs
 6d98a7817c6aec00418cf3666b65717d9dbfab2f60b74b28b1902b7f314ca0f6 *./src/reboot-task.mjs
-811c89d808428eaec9d9b8a220a6bb609fb227a683a19e66829f5dc99a0c9e75 *./src/runtime.mjs
+e109fbae841893520dfbadfd56e6ec18b7e7bdad4ed5dfbfe4c152ca6f38f4b9 *./src/runtime.mjs
 5fa3e31ab6466975075a6cf549688a90b4df86231d3f5759450066c986d9eb27 *./src/source-address.mjs
 37855f1ecb9406394ef455618008b5c6251015b264687e1cf1ccdcee939c6ad3 *./src/telemetry-client.mjs
 ba39bab22bbcdca6fe3020ca4538d7d4ea0f6c74579baf07bb012b726b59995c *./test/adapter-registry.test.mjs
+0b54a7fe51ebfec5059f207436621d555ff28e3a0e00837eb88f0f820beb29ac *./test/agent-event-emission.test.mjs
 9e794b83fa706e10b567f88c937fada379da4a35f7104fe23ac8d4611f27649e *./test/agent-loop.test.mjs
-f40fdcf1ddf6f03e43de195e51f82769bff693f136c8ea63703a557a7a40e41c *./test/agent-event-emission.test.mjs
 e42b49cf46fcdb5a0d5fa2e7f418de0dd4905a9f599d3eb5a9ed8e0c4581de28 *./test/artifact-client.test.mjs
 ee0d391a104bd31d49612b00e3c595a175a99bdd610be11452ab7773c75d1aad *./test/boot-identity.test.mjs
 af3aea81a05f4b44db9d39ea7ced2b68b42082e12a55f0c9ff4242cbdeded916 *./test/bootstrap.test.mjs

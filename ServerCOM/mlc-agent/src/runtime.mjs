@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import { randomUUID } from 'node:crypto'
 import { loadAgentConfiguration } from './configuration.mjs'
 import { createEnrollmentClient } from './enrollment-client.mjs'
 import { createAgentLoop } from './agent-loop.mjs'
@@ -86,7 +85,6 @@ export function createMlcAgentRuntime({
   retryDelayMs = DEFAULT_RETRY_DELAY_MS,
   maxRetryDelayMs = DEFAULT_MAX_RETRY_DELAY_MS,
   logger = defaultLogger(),
-  createId = randomUUID,
   now = () => new Date(),
 } = {}) {
   if (typeof loadConfiguration !== 'function' || typeof bootstrapExists !== 'function'
@@ -100,7 +98,7 @@ export function createMlcAgentRuntime({
     || !Number.isInteger(intervalMs) || intervalMs < 1 || intervalMs > 300_000
     || !Number.isInteger(retryDelayMs) || retryDelayMs < 1 || retryDelayMs > 300_000
     || !Number.isInteger(maxRetryDelayMs) || maxRetryDelayMs < retryDelayMs || maxRetryDelayMs > 300_000
-    || !logger || typeof logger.info !== 'function' || typeof createId !== 'function' || typeof now !== 'function') {
+    || !logger || typeof logger.info !== 'function' || typeof now !== 'function') {
     throw new TypeError('Dépendances runtime invalides.')
   }
 
@@ -114,6 +112,7 @@ export function createMlcAgentRuntime({
   let telemetry = null
   let timer = null
   let failures = 0
+  const reportedRebootBootIds = new Set()
 
   const schedule = (delay) => {
     if (state !== 'idle' || timer !== null) return
@@ -191,10 +190,13 @@ export function createMlcAgentRuntime({
           if (typeof telemetry.publishEvents === 'function') {
             try {
               const bootId = await bootIdentity.read()
-              await telemetry.publishEvents({
-                configuration,
-                events: [Object.freeze({ eventId: createId(), type: 'reboot_executed', occurredAt: now().toISOString(), payload: Object.freeze({ bootId }) })],
-              })
+              if (!reportedRebootBootIds.has(bootId)) {
+                await telemetry.publishEvents({
+                  configuration,
+                  events: [Object.freeze({ eventId: bootId, type: 'reboot_executed', occurredAt: now().toISOString(), payload: Object.freeze({ bootId }) })],
+                })
+                reportedRebootBootIds.add(bootId)
+              }
             } catch {
               // L’événement post-boot est best-effort : l’agent reste disponible.
             }
