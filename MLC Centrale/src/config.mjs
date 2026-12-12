@@ -112,6 +112,37 @@ function loadRebootEnabled(environment) {
   throw new Error("MLC_REBOOT_ENABLED doit valoir exactement 'true' ou 'false'.")
 }
 
+function loadInfluxEventsConfig(environment, deploymentTarget) {
+  const enabled = environment.MLC_INFLUX_EVENTS_ENABLED
+  if (enabled === undefined || enabled === 'false') return null
+  if (enabled !== 'true') {
+    throw new Error("MLC_INFLUX_EVENTS_ENABLED doit valoir exactement 'true' ou 'false'.")
+  }
+
+  const url = environment.MLC_INFLUX_EVENTS_URL
+  const org = environment.MLC_INFLUX_EVENTS_ORG
+  const tokenFile = environment.MLC_INFLUX_EVENTS_TOKEN_FILE
+  if (typeof url !== 'string' || url.length === 0) throw new Error('MLC_INFLUX_EVENTS_URL est requis lorsque le relais InfluxDB est activé.')
+  if (typeof org !== 'string' || org.length === 0) throw new Error('MLC_INFLUX_EVENTS_ORG est requis lorsque le relais InfluxDB est activé.')
+  if (typeof tokenFile !== 'string' || tokenFile.length === 0) throw new Error('MLC_INFLUX_EVENTS_TOKEN_FILE est requis lorsque le relais InfluxDB est activé.')
+  if (isInside(PROJECT_ROOT, tokenFile)) throw new Error('Le jeton InfluxDB ne peut pas être placé dans le dépôt.')
+
+  let parsed
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new Error('MLC_INFLUX_EVENTS_URL doit être une URL HTTP(S) valide.')
+  }
+  const allowedHosts = new Set(LOCAL_DATABASE_HOSTS)
+  if (deploymentTarget === 'docker-debian') allowedHosts.add('influxdb')
+  if (!['http:', 'https:'].includes(parsed.protocol) || !allowedHosts.has(parsed.hostname)
+    || parsed.username !== '' || parsed.password !== '' || parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== '') {
+    throw new Error('MLC_INFLUX_EVENTS_URL doit viser le relais InfluxDB local sans identifiants.')
+  }
+
+  return Object.freeze({ url: parsed.origin, org, bucket: 'mlc_agent_events', tokenFile })
+}
+
 function loadHttpListener(environment, httpsListener, allowInsecureHttp = false) {
   const rawHost = environment.MLC_HTTP_HOST
   const rawPort = environment.MLC_HTTP_PORT
@@ -191,6 +222,7 @@ export function loadConfig(environment = process.env) {
   const backup = loadBackupConfig(environment, artifactStorageRoot)
   const listener = loadHttpListener(environment, httpsListener, allowInsecureHttp)
   const rebootEnabled = loadRebootEnabled(environment)
+  const influxEvents = loadInfluxEventsConfig(environment, deploymentTarget)
   // Adresse publique du Central, telle que saisie côté Pi. Absente = code
   // d'enrôlement non généré : aucune URL n'est devinée depuis l'en-tête Host.
   const publicBaseUrl = loadPublicBaseUrl(environment, allowInsecureHttp)
@@ -220,6 +252,7 @@ export function loadConfig(environment = process.env) {
     restartSchedule,
     restartTime,
     rebootEnabled,
+    influxEvents,
     envFile,
     protocol: httpsListener ? 'https' : 'http',
     deploymentTarget,

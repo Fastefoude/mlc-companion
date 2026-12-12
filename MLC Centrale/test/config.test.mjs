@@ -18,6 +18,50 @@ test('loadConfig accepte une URL PostgreSQL locale, un fichier d’identifiants 
   assert.equal(config.leaseExpiryWorkerIntervalMilliseconds, 5_000)
 })
 
+test('loadConfig garde le relais InfluxDB désactivé par défaut et exige une configuration complète lorsqu il est activé', () => {
+  const base = {
+    MLC_DATABASE_URL: 'postgresql://mlc_central_login@postgres:5432/mlc_central',
+    MLC_DEPLOYMENT_TARGET: 'docker-debian',
+    MLC_OPERATOR_CREDENTIALS_FILE: '/run/secrets/mlc-central-operator.json',
+    MLC_ARTIFACT_STORAGE_ROOT: '/var/lib/mlc-central/artifacts',
+  }
+
+  assert.equal(loadConfig(base).influxEvents, null)
+  assert.throws(
+    () => loadConfig({ ...base, MLC_INFLUX_EVENTS_ENABLED: 'true' }),
+    /MLC_INFLUX_EVENTS_URL/,
+  )
+  assert.deepEqual(loadConfig({
+    ...base,
+    MLC_INFLUX_EVENTS_ENABLED: 'true',
+    MLC_INFLUX_EVENTS_URL: 'http://influxdb:8086',
+    MLC_INFLUX_EVENTS_ORG: 'mlc',
+    MLC_INFLUX_EVENTS_TOKEN_FILE: '/run/secrets/influx_events_token',
+  }).influxEvents, {
+    url: 'http://influxdb:8086',
+    org: 'mlc',
+    bucket: 'mlc_agent_events',
+    tokenFile: '/run/secrets/influx_events_token',
+  })
+})
+
+test('loadConfig refuse une activation InfluxDB ambiguë ou un jeton placé dans le dépôt', () => {
+  const base = {
+    MLC_DATABASE_URL: 'postgresql://mlc_central_login@postgres:5432/mlc_central',
+    MLC_DEPLOYMENT_TARGET: 'docker-debian',
+    MLC_OPERATOR_CREDENTIALS_FILE: '/run/secrets/mlc-central-operator.json',
+    MLC_ARTIFACT_STORAGE_ROOT: '/var/lib/mlc-central/artifacts',
+  }
+  assert.throws(() => loadConfig({ ...base, MLC_INFLUX_EVENTS_ENABLED: 'TRUE' }), /MLC_INFLUX_EVENTS_ENABLED/)
+  assert.throws(() => loadConfig({
+    ...base,
+    MLC_INFLUX_EVENTS_ENABLED: 'true',
+    MLC_INFLUX_EVENTS_URL: 'http://influxdb:8086',
+    MLC_INFLUX_EVENTS_ORG: 'mlc',
+    MLC_INFLUX_EVENTS_TOKEN_FILE: 'D:/HermesWS/Projet MLC Companion/MLC Centrale/test/token',
+  }), /dépôt/)
+})
+
 test('loadConfig accepte le nom de service PostgreSQL uniquement dans le déploiement Docker Debian', () => {
   const config = loadConfig({
     MLC_DATABASE_URL: 'postgresql://mlc_central_login@postgres:5432/mlc_central',
