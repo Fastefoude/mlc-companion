@@ -1,0 +1,4 @@
+{
+  "comment": "Compatibilité testée MLC Companion. L'installateur (install-pi5-lite.sh, étape 0b) épingle STRICTEMENT la version companion déclarée ci-dessous via `companion-update stable <version>` (non interactif) : toute divergence refusée. Toute évolution Companion (ex. 5.1.x -> 5.2) exige une release MLC dédiée qui revalide kiosk/modules/satellite.",
+  "companion": "5.1.4"
+}

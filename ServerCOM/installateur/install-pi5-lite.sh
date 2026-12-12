@@ -206,12 +206,26 @@ else
     fail "Node >=22 <23 requis (trouvé: $NODE_MAJOR)"
 fi
 
-# --- 0b Companion : installer si absent (décision admin 2026-12-09) -------
+# --- 0b Companion : installer si absent + PIN STRICT de version (admin) -----
 # serverCOM.service Requires=companion.service ; on l'exigeait, on l'installe.
+# Décision admin 2026-12-12 : la version Companion est FIGÉE par le manifeste
+# installateur/compat.json (version testée). Une évolution Companion peut
+# changer un fonctionnement et casser notre logique : l'installateur épingle
+# STRICTEMENT la version du manifeste via `companion-update stable <version>`
+# (arguments non interactifs du sélecteur companion-pi) et REFUSE de continuer
+# si la version installée ne peut pas être alignée.
+COMPAT_MANIFEST=$(dirname "$0")/compat.json
+PINNED_COMPANION=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).companion' "$COMPAT_MANIFEST" 2>/dev/null || cat "$COMPAT_MANIFEST" 2>/dev/null | sed -n 's/.*"companion": *"\([^"]*\)".*/\1/p')
+[ -n "$PINNED_COMPANION" ] || fail "version Companion figée illisible dans $COMPAT_MANIFEST"
+
+companion_build_version() {
+  cat /opt/companion/BUILD 2>/dev/null || true
+}
+
 if [ "$TEST_MODE" != "1" ]; then
   if ! systemctl cat companion.service >/dev/null 2>&1; then
     if [ "$DRY_RUN" -eq 1 ]; then
-      log "[dry-run] 0b companion.service absent - installation companion-pi prévue"
+      log "[dry-run] 0b companion.service absent - installation companion-pi prévue, puis pin strict $PINNED_COMPANION"
     else
       log "0b companion.service absent - installation Bitfocus Companion (companion-pi)"
       curl -fsSL https://raw.githubusercontent.com/bitfocus/companion-pi/main/install.sh | bash - >/dev/null 2>&1 || \
@@ -221,7 +235,22 @@ if [ "$TEST_MODE" != "1" ]; then
       log "0b Companion installé et actif"
     fi
   else
-    [ "$DRY_RUN" -eq 1 ] && log "[dry-run] 0b companion.service présent - rien à faire"
+    [ "$DRY_RUN" -eq 1 ] && log "[dry-run] 0b companion.service présent - pin strict $PINNED_COMPANION appliqué à l'exécution réelle"
+  fi
+  # PIN STRICT : la version installée doit être exactement celle du manifeste.
+  # companion-update accepte les arguments non interactifs `stable <version>`.
+  if [ "$DRY_RUN" -eq 0 ]; then
+    INSTALLED_COMPANION=$(companion_build_version)
+    if [ "$INSTALLED_COMPANION" != "$PINNED_COMPANION" ]; then
+      log "0b Companion $INSTALLED_COMPANION != version testée $PINNED_COMPANION - épinglage strict en cours"
+      companion-update stable "$PINNED_COMPANION" >/dev/null 2>&1 || \
+        fail "épinglage Companion $PINNED_COMPANION impossible (companion-update stable $PINNED_COMPANION) - la version testée n'est pas installable ici; refus de continuer avec une version non testée"
+      systemctl start companion.service >/dev/null 2>&1 || true
+      INSTALLED_COMPANION=$(companion_build_version)
+    fi
+    [ "$INSTALLED_COMPANION" = "$PINNED_COMPANION" ] || \
+      fail "Companion installé ($INSTALLED_COMPANION) != version testée ($PINNED_COMPANION): installation refusée (pin strict, manifeste $COMPAT_MANIFEST)"
+    log "0b Companion épingle: $INSTALLED_COMPANION (manifeste) - OK"
   fi
 fi
 
