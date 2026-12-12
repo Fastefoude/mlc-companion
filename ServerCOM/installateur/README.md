@@ -2,18 +2,36 @@
 
 ## Orchestrateur Pi5 OS Lite — install-pi5-lite.sh
 
-Installation complète depuis l'artefact bundle git (base v0.0.1) :
+Installation complète depuis l'artefact bundle git (validée terrain v0.0.3-dev,
+2026-12-12) :
 
 ```bash
-sudo sh installateur/install-pi5-lite.sh [--kiosk-rotation 270] [--skip-mlc-agent]
+sudo sh installateur/install-pi5-lite.sh [--lan-address 192.168.0.50/24]
+                                         [--kiosk-rotation 270]
+                                         [--security-login admin] [--security-password-stdin]
+                                         [--skip-mlc-agent] [--skip-reboot]
+                                         [--dry-run]
 ```
 
-Enchaîne : préflight (root, Node >=22 <23, artefact complet, paquets kiosk) → détection DSI via
-DRM (`MLC_DRM_CLASS_DIR` surchargeable pour tests) → compte `kiosk` + autologin
-TTY1 → `install-servercom-complete.sh` (Security avec **double validation du
-mot de passe à la création**) → mlc-agent (installé par l'étape précédente) → kiosk adaptatif
-(`kiosk.sh`, `.profile`, autostart et `rc.xml` **templétés par le connecteur détecté**,
-politique Chromium) → recette locale.
+Enchaîne : **0a** pré-requis système (NodeSource 22 si absent, paquets apt
+manquants, SPI/I2C/pays WLAN — idempotent) → **0b** Companion si absent
+(companion-pi + enable) → **0c** réseau (WAN **reste en DHCP**, jamais de
+bascule fixe automatique ; LAN fixe sur l'interface détectée ≠ session SSH) →
+**0d** désactivation des `*-wait-online` (le kiosk démarre **sans Internet**,
+reprise v4 §6.1) → préflight (root, Node ≥22 <23, artefact complet) → détection
+DSI via DRM (`MLC_DRM_CLASS_DIR` surchargeable pour tests) → compte `kiosk` +
+autologin TTY1 → `install-servercom-complete.sh` (Security avec **double
+validation du mot de passe à la création**) → mlc-agent → kiosk adaptatif
+(`kiosk.sh`, `.profile`, autostart et `rc.xml` **templétés par le connecteur
+détecté**, politique Chromium) → recette locale : **agent démarré**
+(`enable --now`), `serverCOM.service` **redémarré** et contrôlé, puis
+**reboot automatique** (`--skip-reboot` pour garder la main ; dry-run et mode
+test ne rebootent jamais).
+
+`--dry-run` est **informatif sur un Pi neuf** : les commandes absentes
+(node, chromium…) sont listées, pas bloquantes — 0a les installe à
+l'exécution réelle.
+
 **Wi-Fi désactivé par défaut** : aucun fichier hostapd/dnsmasq n'est écrit ici ;
 l'activation se fait par l'opérateur dans l'UI ServerCOM (helpers existants).
 

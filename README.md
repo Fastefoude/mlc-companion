@@ -22,6 +22,12 @@ depuis la Centrale (MLC Centrale) via `mlc-agent`.
 
 ## Versions
 
+- **v0.0.3-dev** (2026-12-12) — installateur bootstrap **validé terrain** (recette
+  complète rejouée depuis git) : 0a pré-requis système (NodeSource 22, paquets apt,
+  SPI/I2C/pays WLAN, idempotent), 0b Companion si absent, 0c réseau (WAN **reste en
+  DHCP**, LAN fixe `--lan-address`), **0d wait-online désactivés** (le kiosk démarre
+  sans Internet), dry-run informatif sur Pi neuf, agent démarré + runtime redémarré
+  en fin, **reboot automatique** (`--skip-reboot` pour garder la main).
 - **v0.0.2** (2026-12-09) — installateur Pi5 OS Lite complet depuis git :
   kiosk adaptatif (connecteur DSI détecté, rotation paramétrable), double
   validation du mot de passe Security, reprobe Goodix, Wi-Fi désactivé par
