@@ -1,3 +1,5 @@
+import { normalizeInfluxEventsHostname } from './influx-events-url.mjs'
+
 function escapeTag(value) {
   return String(value).replaceAll('\\', '\\\\').replaceAll(',', '\\,').replaceAll('=', '\\=').replaceAll(' ', '\\ ')
 }
@@ -33,11 +35,16 @@ function buildLine(event, ingestionTime) {
 const ALLOWED_INFLUX_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', 'influxdb'])
 
 function normalizeBaseUrl(url) {
-  const parsed = new URL(url)
+  let parsed
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new Error('L URL InfluxDB doit être une origine HTTP(S) sans identifiants.')
+  }
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
     throw new Error('L URL InfluxDB doit être une origine HTTP(S) sans identifiants.')
   }
-  if (!ALLOWED_INFLUX_HOSTS.has(parsed.hostname)) {
+  if (!ALLOWED_INFLUX_HOSTS.has(normalizeInfluxEventsHostname(parsed.hostname))) {
     throw new Error('L URL InfluxDB doit viser le relais local sans identifiants.')
   }
   return parsed.origin

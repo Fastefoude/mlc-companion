@@ -41,6 +41,38 @@ test('le relais refuse une URL InfluxDB externe avant tout appel fetch', () => {
   assert.equal(calls, 0)
 })
 
+test('le relais accepte le loopback IPv6 encadré et refuse les URL externes avant tout appel fetch', () => {
+  let calls = 0
+
+  assert.doesNotThrow(() => createInfluxEventsRelay({
+    config: {
+      url: 'http://[::1]:8086',
+      org: 'mlc',
+      bucket: 'mlc_agent_events',
+      token: 'token-sentinel',
+    },
+    fetch: async () => { calls += 1 },
+  }))
+
+  for (const url of [
+    'http://[::ffff:127.0.0.1]:8086',
+    'http://[::ffff:7f00:1]:8086',
+    'http://::1:8086',
+    'https://outside.example',
+  ]) {
+    assert.throws(
+      () => createInfluxEventsRelay({
+        config: { url, org: 'mlc', bucket: 'mlc_agent_events', token: 'token-sentinel' },
+        fetch: async () => { calls += 1 },
+      }),
+      /URL InfluxDB/,
+      url,
+    )
+  }
+
+  assert.equal(calls, 0)
+})
+
 test('le relais écrit un événement expurgé avec l horodatage d ingestion InfluxDB', async () => {
   const calls = []
   const relay = createInfluxEventsRelay({

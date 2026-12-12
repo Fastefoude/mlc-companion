@@ -45,6 +45,25 @@ test('loadConfig garde le relais InfluxDB désactivé par défaut et exige une c
   })
 })
 
+test('loadConfig accepte le loopback IPv6 encadré pour le relais InfluxDB', () => {
+  const config = loadConfig({
+    MLC_DATABASE_URL: 'postgresql://mlc_central@127.0.0.1:5432/mlc_central',
+    MLC_OPERATOR_CREDENTIALS_FILE: 'C:/secrets/mlc-central-operator.json',
+    MLC_ARTIFACT_STORAGE_ROOT: 'C:/data/mlc-central-artifacts',
+    MLC_INFLUX_EVENTS_ENABLED: 'true',
+    MLC_INFLUX_EVENTS_URL: 'http://[::1]:8086',
+    MLC_INFLUX_EVENTS_ORG: 'mlc',
+    MLC_INFLUX_EVENTS_TOKEN_FILE: 'C:/secrets/influx_events_token',
+  })
+
+  assert.deepEqual(config.influxEvents, {
+    url: 'http://[::1]:8086',
+    org: 'mlc',
+    bucket: 'mlc_agent_events',
+    tokenFile: 'C:/secrets/influx_events_token',
+  })
+})
+
 test('loadConfig refuse une activation InfluxDB ambiguë ou un jeton placé dans le dépôt', () => {
   const base = {
     MLC_DATABASE_URL: 'postgresql://mlc_central_login@postgres:5432/mlc_central',
@@ -60,6 +79,30 @@ test('loadConfig refuse une activation InfluxDB ambiguë ou un jeton placé dans
     MLC_INFLUX_EVENTS_ORG: 'mlc',
     MLC_INFLUX_EVENTS_TOKEN_FILE: 'D:/HermesWS/Projet MLC Companion/MLC Centrale/test/token',
   }), /dépôt/)
+})
+
+test('loadConfig refuse les URL InfluxDB non locales ou malformées', () => {
+  const base = {
+    MLC_DATABASE_URL: 'postgresql://mlc_central@127.0.0.1:5432/mlc_central',
+    MLC_OPERATOR_CREDENTIALS_FILE: 'C:/secrets/mlc-central-operator.json',
+    MLC_ARTIFACT_STORAGE_ROOT: 'C:/data/mlc-central-artifacts',
+    MLC_INFLUX_EVENTS_ENABLED: 'true',
+    MLC_INFLUX_EVENTS_ORG: 'mlc',
+    MLC_INFLUX_EVENTS_TOKEN_FILE: 'C:/secrets/influx_events_token',
+  }
+
+  for (const url of [
+    'http://[::ffff:127.0.0.1]:8086',
+    'http://[::ffff:7f00:1]:8086',
+    'http://::1:8086',
+    'https://outside.example',
+  ]) {
+    assert.throws(
+      () => loadConfig({ ...base, MLC_INFLUX_EVENTS_URL: url }),
+      /MLC_INFLUX_EVENTS_URL/,
+      url,
+    )
+  }
 })
 
 test('loadConfig accepte le nom de service PostgreSQL uniquement dans le déploiement Docker Debian', () => {

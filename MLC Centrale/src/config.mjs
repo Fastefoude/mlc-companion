@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RESTART_SCHEDULES, parseRestartTime } from './restart-schedule.mjs'
+import { normalizeInfluxEventsHostname } from './influx-events-url.mjs'
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LOCAL_DATABASE_HOSTS = new Set(['127.0.0.1', 'localhost', '::1'])
@@ -135,7 +136,7 @@ function loadInfluxEventsConfig(environment, deploymentTarget) {
   }
   const allowedHosts = new Set(LOCAL_DATABASE_HOSTS)
   if (deploymentTarget === 'docker-debian') allowedHosts.add('influxdb')
-  if (!['http:', 'https:'].includes(parsed.protocol) || !allowedHosts.has(parsed.hostname)
+  if (!['http:', 'https:'].includes(parsed.protocol) || !allowedHosts.has(normalizeInfluxEventsHostname(parsed.hostname))
     || parsed.username !== '' || parsed.password !== '' || parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== '') {
     throw new Error('MLC_INFLUX_EVENTS_URL doit viser le relais InfluxDB local sans identifiants.')
   }
