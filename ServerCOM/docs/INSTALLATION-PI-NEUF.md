@@ -84,7 +84,9 @@ Options utiles :
 - `--lan-address 192.168.0.50/24` : adresse IPv4 fixe du LAN (défaut `192.168.0.50/24`) ;
   l'interface LAN est **détectée** (≠ interface de la session SSH, jamais touchée) ;
 - `--kiosk-rotation 90|180|270` (défaut 270), `--kiosk-output DSI-0` (sinon détection) ;
-- `--skip-mlc-agent`, `--security-login`, `--security-password-stdin`.
+- `--skip-mlc-agent`, `--security-login`, `--security-password-stdin`,
+  `--skip-reboot` (sinon l'installateur **reboote automatiquement** en fin :
+  décision administrateur 2026-12-12).
 
 Ce que fait le bootstrap, dans l'ordre :
 - **0a pré-requis système** : NodeSource 22 si Node absent/inadapté, paquets apt
