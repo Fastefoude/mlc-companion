@@ -18,6 +18,8 @@ const CERTIFICATE = /^-----BEGIN CERTIFICATE-----\n[\s\S]+\n-----END CERTIFICATE
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 const HOST = /^[\x21-\x7e]{1,253}$/
 const TELEMETRY_KEYS = 'collectedAt,errors,formatVersion,health,host,services,variables'
+const AGENT_EVENT_TYPES = new Set(['main_started', 'main_stopped', 'main_failed', 'started', 'stopped', 'enrollment_succeeded', 'enrollment_failed', 'loop_failed', 'telemetry_failed', 'reboot_executed'])
+const EVENT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 function unavailable() {
   const error = new Error('Télémétrie mlc-agent indisponible.')
@@ -94,6 +96,31 @@ function normalizeTelemetry(value) {
     variables: normalizeJson(value.variables, 0, state),
     errors: normalizeJson(value.errors, 0, state),
   })
+}
+
+function validEventPayload(value, depth = 0) {
+  if (depth > 6 || value === null || typeof value === 'boolean') return depth <= 6
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value === 'string') return value.length <= 1_024
+  if (Array.isArray(value)) return value.length <= 64 && value.every((item) => validEventPayload(item, depth + 1))
+  if (!plainRecord(value)) return false
+  const entries = Object.entries(value)
+  return entries.length <= 64 && entries.every(([key, item]) => key.length <= 128
+    && !/(token|code|key|path|secret|password)/i.test(key)
+    && validEventPayload(item, depth + 1))
+}
+
+function normalizeEvents(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 50) throw unavailable()
+  return Object.freeze(value.map((event) => {
+    if (!plainRecord(event) || Object.keys(event).sort().join(',') !== 'eventId,occurredAt,payload,type'
+      || typeof event.eventId !== 'string' || !EVENT_UUID.test(event.eventId)
+      || typeof event.type !== 'string' || !AGENT_EVENT_TYPES.has(event.type)
+      || typeof event.occurredAt !== 'string' || !ISO_UTC.test(event.occurredAt) || Number.isNaN(Date.parse(event.occurredAt))
+      || !plainRecord(event.payload) || !validEventPayload(event.payload)
+      || Buffer.byteLength(JSON.stringify(event.payload), 'utf8') > 2 * 1024) throw unavailable()
+    return Object.freeze({ eventId: event.eventId, type: event.type, occurredAt: event.occurredAt, payload: Object.freeze({ ...event.payload }) })
+  }))
 }
 
 function readLocalTelemetry(response) {
@@ -257,6 +284,27 @@ export function createServerComTelemetryClient({
           timeoutMs,
           write: body,
           parseResponse: readCentralResponse,
+        })
+      } catch (error) {
+        if (error?.code === 'MLC_AGENT_TELEMETRY_UNAVAILABLE') throw error
+        throw unavailable()
+      }
+    },
+    async publishEvents({ configuration, events } = {}) {
+      try {
+        const url = centralUrl(configuration)
+        const identity = requireIdentity(loadIdentity())
+        const body = JSON.stringify({ events: normalizeEvents(events) })
+        return await boundedRequest({
+          request,
+          options: {
+            protocol: 'https:', hostname: url.hostname, port: url.port || undefined, servername: url.hostname,
+            method: 'POST', path: '/api/agent/v1/mtls/events',
+            ca: identity.caCertificatePem, cert: identity.clientCertificatePem, key: identity.privateKeyPem,
+            rejectUnauthorized: true, minVersion: 'TLSv1.3',
+            headers: { accept: 'application/json', 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) },
+          },
+          timeoutMs, write: body, parseResponse: readCentralResponse,
         })
       } catch (error) {
         if (error?.code === 'MLC_AGENT_TELEMETRY_UNAVAILABLE') throw error

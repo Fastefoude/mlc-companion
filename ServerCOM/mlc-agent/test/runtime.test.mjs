@@ -462,10 +462,13 @@ test('la fabrique télémétrie par défaut transmet le bootId du runtime au cli
   await scheduled[0].callback()
   await runtime.stop()
 
-  assert.equal(postedBodies.length, 1)
-  assert.equal(postedBodies[0].variables.bootId, bootId)
-  assert.equal(postedBodies[0].variables.temperatureCelsius, 41)
-  assert.deepEqual(Object.keys(postedBodies[0]).sort(), [
+  assert.equal(postedBodies.length, 2)
+  assert.deepEqual(postedBodies[0], {
+    events: [{ eventId: postedBodies[0].events[0].eventId, type: 'reboot_executed', occurredAt: postedBodies[0].events[0].occurredAt, payload: { bootId } }],
+  })
+  assert.equal(postedBodies[1].variables.bootId, bootId)
+  assert.equal(postedBodies[1].variables.temperatureCelsius, 41)
+  assert.deepEqual(Object.keys(postedBodies[1]).sort(), [
     'collectedAt', 'errors', 'formatVersion', 'health', 'host', 'services', 'variables',
   ])
 })

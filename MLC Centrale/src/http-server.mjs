@@ -8,6 +8,9 @@ import { encodeEnrollmentCode } from './enrollment-code.mjs'
 const SESSION_COOKIE = 'mlc_operator_session'
 const MAX_JSON_BYTES = 8 * 1024
 const MAX_DEVICE_REPORT_JSON_BYTES = 16 * 1024
+const MAX_AGENT_EVENTS_JSON_BYTES = 110 * 1024
+const MAX_AGENT_EVENTS_BATCH_SIZE = 50
+const MAX_AGENT_EVENT_PAYLOAD_BYTES = 2 * 1024
 const AGENT_LEASE_DURATION_MS = 30_000
 const AGENT_LEASE_RENEWAL_PATH = /^\/api\/agent\/v1\/operations\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/lease$/i
 const AGENT_EVENT_REPORT_PATH = /^\/api\/agent\/v1\/operations\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/events$/i
@@ -186,6 +189,32 @@ function validIsoUtcTimestamp(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false
   const milliseconds = Date.parse(value)
   return !Number.isNaN(milliseconds) && new Date(milliseconds).toISOString() === value
+}
+
+const AGENT_EVENT_TYPES = new Set([
+  'main_started', 'main_stopped', 'main_failed', 'started', 'stopped',
+  'enrollment_succeeded', 'enrollment_failed', 'loop_failed', 'telemetry_failed', 'reboot_executed',
+])
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const REDACTED_PAYLOAD_KEY = /(token|code|key|path|secret|password)/i
+
+function validAgentEventPayload(value, depth = 0) {
+  if (depth > 6 || value === null || typeof value === 'boolean') return depth <= 6
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value === 'string') return value.length <= 1024
+  if (Array.isArray(value)) return value.length <= 64 && value.every((item) => validAgentEventPayload(item, depth + 1))
+  if (!plainRecord(value)) return false
+  const entries = Object.entries(value)
+  return entries.length <= 64 && entries.every(([key, item]) => key.length <= 128 && !REDACTED_PAYLOAD_KEY.test(key) && validAgentEventPayload(item, depth + 1))
+}
+
+function validAgentEventsRequest(body) {
+  if (!plainRecord(body) || Object.keys(body).join(',') !== 'events' || !Array.isArray(body.events) || body.events.length < 1 || body.events.length > MAX_AGENT_EVENTS_BATCH_SIZE) return false
+  return body.events.every((event) => {
+    if (!plainRecord(event) || Object.keys(event).sort().join(',') !== 'eventId,occurredAt,payload,type') return false
+    if (typeof event.eventId !== 'string' || !UUID.test(event.eventId) || typeof event.type !== 'string' || !AGENT_EVENT_TYPES.has(event.type) || !validIsoUtcTimestamp(event.occurredAt) || !plainRecord(event.payload) || !validAgentEventPayload(event.payload)) return false
+    try { return Buffer.byteLength(JSON.stringify(event.payload), 'utf8') <= MAX_AGENT_EVENT_PAYLOAD_BYTES } catch { return false }
+  })
 }
 
 function validDeviceReport(body) {
@@ -378,6 +407,7 @@ export function createHealthServer({
   deviceRepository,
   deviceIdentityRepository,
   deviceReportRepository,
+  agentEventRepository,
   artifactStore,
   enrollmentRepository,
   enrollmentCertificateService,
@@ -980,6 +1010,63 @@ export function createHealthServer({
         deviceId: authenticated.device.id,
         devicePublicId: authenticated.device.devicePublicId,
       })
+      return
+    }
+
+    if (request.url === '/api/agent/v1/mtls/events' && request.method === 'POST') {
+      if (typeof request.headers.authorization === 'string') {
+        sendJson(response, 401, { error: 'mtls_requis' })
+        return
+      }
+      if (!mtlsAuthenticator || typeof mtlsAuthenticator.authenticate !== 'function') {
+        sendJson(response, 503, { error: 'mtls_indisponible' })
+        return
+      }
+      const authenticated = await mtlsAuthenticator.authenticate(request)
+      if (!authenticated.configured) {
+        sendJson(response, 503, { error: 'mtls_indisponible' })
+        return
+      }
+      if (!authenticated.device) {
+        sendJson(response, 401, { error: 'mtls_requis' })
+        return
+      }
+      let body
+      try {
+        body = await readJson(request, { maximumBytes: MAX_AGENT_EVENTS_JSON_BYTES })
+      } catch {
+        sendJson(response, 400, { error: 'evenements_invalides' })
+        return
+      }
+      if (!validAgentEventsRequest(body)) {
+        sendJson(response, 400, { error: 'evenements_invalides' })
+        return
+      }
+      if (!agentEventRepository || typeof agentEventRepository.recordBatch !== 'function') {
+        sendJson(response, 503, { error: 'evenements_indisponibles' })
+        return
+      }
+      let result
+      try {
+        result = await agentEventRepository.recordBatch({ deviceId: authenticated.device.id, events: body.events })
+        const counts = new Map()
+        for (const event of body.events) counts.set(event.type, (counts.get(event.type) ?? 0) + 1)
+        for (const [type, count] of counts) {
+          await audit(auditLog, createId, {
+            actorType: 'device', actorId: authenticated.device.devicePublicId, action: 'agent.event.received',
+            objectType: 'agent-event', objectId: authenticated.device.id, result: 'success',
+            metadataRedacted: { deviceId: authenticated.device.id, type, count },
+          })
+        }
+      } catch (error) {
+        if (error?.code === 'AGENT_EVENT_DEVICE_UNKNOWN') {
+          sendJson(response, 404, { error: 'appareil_introuvable' })
+          return
+        }
+        sendJson(response, 503, { error: 'evenements_indisponibles' })
+        return
+      }
+      sendJson(response, 202, { accepted: result.inserted })
       return
     }
 

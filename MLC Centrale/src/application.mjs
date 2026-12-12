@@ -7,6 +7,8 @@ import { createArtifactStore } from './artifact-store.mjs'
 import { createDeviceIdentityRepository } from './device-identity-repository.mjs'
 import { createDeviceRepository } from './device-repository.mjs'
 import { createDeviceReportRepository } from './device-report-repository.mjs'
+import { createAgentEventRepository } from './agent-event-repository.mjs'
+import { createAgentEventRetentionWorker } from './agent-event-retention-worker.mjs'
 import { createEnrollmentCertificateService } from './enrollment-certificate-service.mjs'
 import { createCertificateRenewalService } from './certificate-renewal-service.mjs'
 import { createEnrollmentRepository } from './enrollment-repository.mjs'
@@ -30,6 +32,8 @@ export function createApplication({
   createDeviceIdentityRepository: buildDeviceIdentityRepository = createDeviceIdentityRepository,
   createDeviceRepository: buildDeviceRepository = createDeviceRepository,
   createDeviceReportRepository: buildDeviceReportRepository = createDeviceReportRepository,
+  createAgentEventRepository: buildAgentEventRepository = createAgentEventRepository,
+  createAgentEventRetentionWorker: buildAgentEventRetentionWorker = createAgentEventRetentionWorker,
   createEnrollmentRepository: buildEnrollmentRepository = createEnrollmentRepository,
   createMtlsAuthenticator: buildMtlsAuthenticator = createMtlsAuthenticator,
   createHealthServer: buildHealthServer = createHealthServer,
@@ -61,6 +65,8 @@ export function createApplication({
   const deviceIdentityRepository = buildDeviceIdentityRepository({ databaseUrl: config.databaseUrl })
   const deviceRepository = buildDeviceRepository({ databaseUrl: config.databaseUrl })
   const deviceReportRepository = buildDeviceReportRepository({ databaseUrl: config.databaseUrl })
+  const agentEventRepository = buildAgentEventRepository({ databaseUrl: config.databaseUrl })
+  const agentEventRetentionWorker = buildAgentEventRetentionWorker({ agentEventRepository })
   const enrollmentRepository = buildEnrollmentRepository({ databaseUrl: config.databaseUrl })
   const mtlsAuthenticator = buildMtlsAuthenticator({
     mtlsRepository: { authenticate: (input) => enrollmentRepository.authenticateMtls(input) },
@@ -82,7 +88,7 @@ export function createApplication({
   const requestReconfigure = () => { setTimeout(() => process.exit(76), 300) }
 
   const server = buildHealthServer({
-    database, credentialStore, sessionStore, auditLog, operationRepository, deviceRepository, deviceIdentityRepository, deviceReportRepository, artifactStore,
+    database, credentialStore, sessionStore, auditLog, operationRepository, deviceRepository, deviceIdentityRepository, deviceReportRepository, agentEventRepository, artifactStore,
     enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator,
     tls,
     publicBaseUrl: config.publicBaseUrl,
@@ -112,7 +118,7 @@ export function createApplication({
 
   return Object.freeze({
     config, database, credentialStore, sessionStore, auditLog, artifactStore, operationRepository, leaseExpiryWorker, deviceRepository, deviceIdentityRepository,
-    enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator, server,
+    enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator, agentEventRepository, agentEventRetentionWorker, server,
   })
 }
 
@@ -137,11 +143,13 @@ export async function startApplication({
   })
 
   await application.leaseExpiryWorker.start()
+  await application.agentEventRetentionWorker.start()
   return application
 }
 
 export async function stopApplication({ application }) {
   application.leaseExpiryWorker.stop()
+  application.agentEventRetentionWorker.stop()
   await new Promise((resolve, reject) => {
     application.server.close((error) => error ? reject(error) : resolve())
   })

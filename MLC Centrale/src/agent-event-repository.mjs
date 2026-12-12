@@ -1,0 +1,52 @@
+import { Client } from 'pg'
+
+function unavailable() {
+  const error = new Error('Événements agent indisponibles.')
+  error.code = 'AGENT_EVENT_REPOSITORY_UNAVAILABLE'
+  return error
+}
+
+export function createAgentEventRepository({ databaseUrl, createClient = (options) => new Client(options) } = {}) {
+  if (typeof databaseUrl !== 'string' || databaseUrl.length === 0 || typeof createClient !== 'function') throw unavailable()
+  async function withClient(work) {
+    const client = createClient({ connectionString: databaseUrl })
+    try { await client.connect(); return await work(client) } finally { await client.end() }
+  }
+  return Object.freeze({
+    async recordBatch({ deviceId, events } = {}) {
+      if (typeof deviceId !== 'string' || !Array.isArray(events)) throw unavailable()
+      try {
+        return await withClient(async (client) => {
+          let inserted = 0
+          for (const event of events) {
+            const result = await client.query(
+              `INSERT INTO agent_events (device_id, event_id, type, payload, occurred_at)
+               VALUES ($1, $2, $3, $4, $5)
+               ON CONFLICT (device_id, event_id) DO NOTHING
+               RETURNING event_id`,
+              [deviceId, event.eventId, event.type, event.payload, event.occurredAt],
+            )
+            inserted += result.rowCount
+          }
+          return Object.freeze({ inserted })
+        })
+      } catch (error) {
+        if (error?.code === '23503') {
+          const unknown = new Error('Appareil agent inconnu.')
+          unknown.code = 'AGENT_EVENT_DEVICE_UNKNOWN'
+          throw unknown
+        }
+        if (error?.code === 'AGENT_EVENT_DEVICE_UNKNOWN') throw error
+        throw unavailable()
+      }
+    },
+    async purgeExpired() {
+      try {
+        return await withClient(async (client) => {
+          const result = await client.query("DELETE FROM agent_events WHERE received_at < now() - interval '7 days'")
+          return result.rowCount
+        })
+      } catch { throw unavailable() }
+    },
+  })
+}

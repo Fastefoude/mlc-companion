@@ -20,6 +20,7 @@ test('loadMigrations charge les fichiers SQL dans l’ordre lexical', async () =
     '010_reboot_intents.sql',
     '011_device_reboot_channels.sql',
     '012_reboot_intents_drop.sql',
+    '013_agent_events.sql',
   ])
   assert.match(migrations[0].sql, /CREATE TABLE devices/i)
   assert.match(migrations[1].sql, /CREATE TABLE device_credentials/i)
@@ -31,4 +32,5 @@ test('loadMigrations charge les fichiers SQL dans l’ordre lexical', async () =
   assert.match(migrations[9].sql, /CREATE TABLE reboot_dispatch_gate/i)
   assert.match(migrations[11].sql, /DROP TABLE IF EXISTS reboot_intent_targets/i)
   assert.match(migrations[11].sql, /DROP TABLE IF EXISTS reboot_intents/i)
+  assert.match(migrations[12].sql, /CREATE TABLE agent_events/i)
 })
