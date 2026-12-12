@@ -189,9 +189,19 @@ elif [ "$DRY_RUN" -eq 1 ]; then
   log "[dry-run] 0a pré-requis : NodeSource 22 si absent, paquets apt manquants, SPI/I2C/pays WLAN"
 fi
 
+# Contrôle Node : en dry-run, 0a n'installe rien — le contrôle dur n'a pas sens
+# sur un Pi neuf (Node absent jusqu'à l'installation réelle). Informatif seulement.
 NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
-[ "$NODE_MAJOR" -ge 22 ] && [ "$NODE_MAJOR" -lt 23 ] || \
-  fail "Node >=22 <23 requis (trouvé: $NODE_MAJOR)"
+if [ "$DRY_RUN" -eq 1 ]; then
+  if [ "$NODE_MAJOR" -ge 22 ] && [ "$NODE_MAJOR" -lt 23 ]; then
+    log "[dry-run] Node présent (majeure $NODE_MAJOR)"
+  else
+    log "[dry-run] Node absent/inadapté (majeure $NODE_MAJOR) - sera installé par 0a à l'exécution réelle"
+  fi
+else
+  [ "$NODE_MAJOR" -ge 22 ] && [ "$NODE_MAJOR" -lt 23 ] || \
+    fail "Node >=22 <23 requis (trouvé: $NODE_MAJOR)"
+fi
 
 # --- 0b Companion : installer si absent (décision admin 2026-12-09) -------
 # serverCOM.service Requires=companion.service ; on l'exigeait, on l'installe.
