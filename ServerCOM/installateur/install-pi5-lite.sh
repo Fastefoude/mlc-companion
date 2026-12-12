@@ -279,6 +279,18 @@ fi
 
 if [ "$TEST_MODE" = "1" ]; then
   log "Mode test: préflight des paquets ignoré (racine isolée $PI5_ROOT)"
+elif [ "$DRY_RUN" -eq 1 ]; then
+  # Dry-run sur un Pi neuf : 0a n'installe rien, donc node/chromium/labwc…
+  # manquent normalement. On LISTE sans bloquer : l'exécution réelle installera.
+  MISSING_COMMANDS=
+  for required_command in node curl systemctl visudo ss python3 \
+    chromium labwc swaybg swayidle wlr-randr dbus-run-session; do
+    command -v "$required_command" >/dev/null 2>&1 || \
+      MISSING_COMMANDS="$MISSING_COMMANDS $required_command"
+  done
+  if [ -n "$MISSING_COMMANDS" ]; then
+    log "[dry-run] commandes absentes:$MISSING_COMMANDS - seront installées par 0a à l'exécution réelle"
+  fi
 else
   MISSING_COMMANDS=
   for required_command in node curl systemctl visudo ss python3 \
