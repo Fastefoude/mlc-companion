@@ -31,6 +31,7 @@ PI5_ROOT=${MLC_PI5_ROOT:-}
 TEST_MODE=${MLC_PI5_TEST_MODE:-0}
 DRY_RUN=0
 SKIP_MLC_AGENT=0
+SKIP_REBOOT=0
 PASSWORD_STDIN=0
 SECURITY_LOGIN="admin"
 
@@ -57,7 +58,8 @@ Options:
   --security-password-stdin mode Security : création initiale = DEUX lignes sur stdin
       (mot de passe puis confirmation, écart = échec explicite) ; validation d'un
       mot de passe existant = UNE ligne
-  --skip-mlc-agent         n installe pas le client mlc-agent
+  --skip-mlc-agent        n'installe pas le client mlc-agent
+  --skip-reboot           ne reboote pas en fin d'installation (défaut: reboot auto)
   --dry-run                affiche le plan, ne modifie rien
   -h, --help               affiche cette aide
 
@@ -92,6 +94,7 @@ while [ "$#" -gt 0 ]; do
       LAN_ADDRESS=$2
       shift 2 ;;
     --skip-mlc-agent) SKIP_MLC_AGENT=1; shift ;;
+    --skip-reboot) SKIP_REBOOT=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     *) fail "Option inconnue: $1 (voir --help)" ;;
   esac
@@ -599,9 +602,27 @@ else
       warn "mlc-displayctl status indisponible: vérifier le kiosk après reboot"
   fi
   if [ "$SKIP_MLC_AGENT" -eq 0 ]; then
+    # Démarrer l'agent installé (enable --now) plutôt que seulement prévenir :
+    # l'installation doit laisser une machine entièrement opérationnelle.
+    systemctl enable --now mlc-agent.service >/dev/null 2>&1 || \
+      warn "mlc-agent.service non activable (vérifier journalctl -u mlc-agent.service)"
     systemctl is-active --quiet mlc-agent.service || \
-      warn "mlc-agent.service inactif (agent installé mais non démarré?)"
+      warn "mlc-agent.service inactif après enable --now (vérifier journalctl -u mlc-agent.service)"
+    # Redémarrer le runtime pour qu'il consomme l'état final (agent présent).
+    systemctl restart serverCOM.service >/dev/null 2>&1 || \
+      warn "serverCOM.service non redémarré"
+    systemctl is-active --quiet serverCOM.service || fail "serverCOM.service inactif après redémarrage"
   fi
 fi
 
-log "Fin. Reboot requis pour valider kiosk/autologin, puis cold boot (procédure v4 §10)."
+if [ "$TEST_MODE" != "1" ] && [ "$DRY_RUN" -eq 0 ]; then
+  if [ "$SKIP_REBOOT" -eq 1 ]; then
+    log "Fin. Reboot laissé à l'opérateur (--skip-reboot) : valider kiosk/autologin au prochain boot (procédure v4 §10)."
+  else
+    log "Fin. Reboot automatique pour valider kiosk/autologin (procédure v4 §10)..."
+    sync
+    systemctl reboot
+  fi
+else
+  log "Fin. Reboot requis pour valider kiosk/autologin, puis cold boot (procédure v4 §10)."
+fi

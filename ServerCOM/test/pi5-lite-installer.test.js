@@ -90,6 +90,12 @@ test('bootstrap complet (0a/0b/0c) : pré-requis, Companion, réseau (décision 
   // 0d : wait-online désactivés — le kiosk doit démarrer sans Internet (v4 §6.1).
   assert.match(script, /systemctl disable --now systemd-networkd-wait-online\.service/);
   assert.match(script, /systemctl disable --now NetworkManager-wait-online\.service/);
+  // Fin d'installation : agent démarré, runtime redémarré, reboot automatique
+  // (décision admin 2026-12-12 : « tout compris »), contournable par --skip-reboot.
+  assert.match(script, /systemctl enable --now mlc-agent\.service/);
+  assert.match(script, /systemctl restart serverCOM\.service/);
+  assert.match(script, /systemctl reboot/);
+  assert.match(script, /--skip-reboot/);
   // Idempotence : relancer ne doit rien casser.
   assert.match(script, /dpkg-query -W/);
   assert.match(script, /nmcli connection show "\$LAN_CONN"/);
