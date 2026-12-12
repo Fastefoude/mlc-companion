@@ -19,6 +19,11 @@ const { createRebootGuard } = require("./restart/reboot-guard");
 const { createRestartStore } = require("./restart/store");
 const { createRestartScheduler } = require("./restart/scheduler");
 const { createBootIdentity } = require("./restart/boot-identity");
+const { createTelemetryVariableDeclarationsStore } = require("../tools/server-log/lib/telemetry-variable-declarations-store");
+const { createCompanionVariableReader } = require("../tools/server-log/lib/companion-variable-reader");
+const { createTelemetryVariablesProvider } = require("../tools/server-log/lib/telemetry-variables-provider");
+const { createCachedMetricsCollector, createMetricsCollector } = require("../tools/server-log/lib/metrics-collector");
+const { createRealtimeVariablesProvider } = require("./server/realtime-variables-provider");
 
 function main() {
   const baseDir = path.join(__dirname, "..");
@@ -76,6 +81,16 @@ function main() {
     activation: restartActivationAuthorized,
   });
 
+  const telemetryVariablesProvider = createTelemetryVariablesProvider({
+    declarationStore: createTelemetryVariableDeclarationsStore({
+      configPath: process.env.SERVERLOG_TELEMETRY_VARIABLES_FILE || path.join(process.env.SERVERCOM_DATA_DIR || "/var/lib/servercom", "telemetry-variables.json"),
+    }),
+    reader: createCompanionVariableReader(),
+  });
+  const realtimeVariablesProvider = createRealtimeVariablesProvider({
+    metricsCollector: createCachedMetricsCollector({ collector: createMetricsCollector(), ttlMs: 2000 }),
+    variableProvider: telemetryVariablesProvider,
+  });
   const app = createApp(baseDir, {
     config,
     configPath,
@@ -96,6 +111,7 @@ function main() {
     rebootClient,
     rebootGuard,
     restartScheduler,
+    realtimeVariablesProvider,
   });
   const server = http.createServer(app);
 

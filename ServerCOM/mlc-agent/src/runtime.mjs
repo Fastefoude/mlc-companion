@@ -8,6 +8,7 @@ import { createRebootExecutor } from './reboot-executor.mjs'
 import { createServerComTelemetryClient } from './telemetry-client.mjs'
 import { createBootIdentity } from './boot-identity.mjs'
 import { createLocalDeviceIdentity } from './device-identity.mjs'
+import { createRealtimeVariablesPuller, realtimeVariablesEventId } from './realtime-variables.mjs'
 
 const BOOTSTRAP_PATH = '/var/lib/mlc-agent/bootstrap.json'
 const DEFAULT_INTERVAL_MS = 30_000
@@ -28,6 +29,21 @@ const ENROLLMENT_FAILURE_CATEGORIES = new Set([
   'persistence',
   'indeterminate',
 ])
+
+const REALTIME_VARIABLES_FAILURE_CATEGORIES = new Set([
+  'auth',
+  'transport',
+  'timeout',
+  'http_status',
+  'validation',
+  'unavailable',
+])
+
+function realtimeVariablesFailureCategory(error) {
+  return REALTIME_VARIABLES_FAILURE_CATEGORIES.has(error?.category)
+    ? error.category
+    : 'unavailable'
+}
 
 function enrollmentFailureEvent(error) {
   const failure = error?.enrollmentFailure
@@ -76,6 +92,8 @@ export function createMlcAgentRuntime({
   // aucun `variables.bootId` ne serait produit dans le chemin par défaut.
   createTelemetry = (options) => createServerComTelemetryClient(options),
   telemetryClientOptions = {},
+  createRealtimePuller = (options) => createRealtimeVariablesPuller(options),
+  realtimePullerOptions = {},
   bootIdentity = createBootIdentity(),
   // Identité locale de l'agent (deviceId du certificat client mTLS) : elle
   // permet de refuser localement une intention reboot visant un autre appareil.
@@ -89,7 +107,7 @@ export function createMlcAgentRuntime({
 } = {}) {
   if (typeof loadConfiguration !== 'function' || typeof bootstrapExists !== 'function'
     || !enrollmentClient || typeof enrollmentClient.enroll !== 'function'
-    || typeof createLoop !== 'function' || typeof buildRebootPrivilegedClient !== 'function' || typeof createTelemetry !== 'function'
+    || typeof createLoop !== 'function' || typeof buildRebootPrivilegedClient !== 'function' || typeof createTelemetry !== 'function' || typeof createRealtimePuller !== 'function'
     || typeof buildRebootPrerequisites !== 'function' || typeof buildRebootExecutor !== 'function'
     || !bootIdentity || typeof bootIdentity.read !== 'function'
     || !deviceIdentity || typeof deviceIdentity.read !== 'function'
@@ -110,6 +128,8 @@ export function createMlcAgentRuntime({
   let configuration = null
   let loop = null
   let telemetry = null
+  let realtimePuller = null
+  let pendingRealtimeEvent = null
   let timer = null
   let failures = 0
   const reportedRebootBootIds = new Set()
@@ -131,6 +151,22 @@ export function createMlcAgentRuntime({
       } catch {
         failed = true
         logger.info({ event: 'mlc_agent.telemetry_failed' })
+      }
+      try {
+        if (pendingRealtimeEvent === null) {
+          const snapshot = await realtimePuller.pull()
+          const bootId = await bootIdentity.read()
+          const deviceId = configuration.device?.publicId
+          if (typeof deviceId !== 'string') throw runtimeUnavailable()
+          pendingRealtimeEvent = Object.freeze({
+            eventId: realtimeVariablesEventId(deviceId, bootId, snapshot.collectedAt), type: 'realtime_variables',
+            occurredAt: snapshot.collectedAt, payload: snapshot,
+          })
+        }
+        await telemetry.publishEvents({ configuration, events: [pendingRealtimeEvent] })
+        pendingRealtimeEvent = null
+      } catch (error) {
+        logger.info({ event: 'mlc_agent.realtime_variables_pull_failed', category: realtimeVariablesFailureCategory(error) })
       }
       if (state !== 'idle') return
       failures = failed ? failures + 1 : 0
@@ -185,8 +221,10 @@ export function createMlcAgentRuntime({
           })
           loop = createLoop({ configuration, privilegedClient: rebootPrivilegedClient, localDeviceId })
           telemetry = createTelemetry({ ...telemetryClientOptions, bootIdentity })
+          realtimePuller = createRealtimePuller(realtimePullerOptions)
           if (!loop || typeof loop.runOnce !== 'function'
-            || !telemetry || typeof telemetry.publish !== 'function') throw runtimeUnavailable()
+            || !telemetry || typeof telemetry.publish !== 'function'
+            || !realtimePuller || typeof realtimePuller.pull !== 'function') throw runtimeUnavailable()
           if (typeof telemetry.publishEvents === 'function') {
             try {
               const bootId = await bootIdentity.read()
@@ -207,6 +245,8 @@ export function createMlcAgentRuntime({
           configuration = null
           loop = null
           telemetry = null
+          realtimePuller = null
+          pendingRealtimeEvent = null
           if (timer !== null) timers.clearTimeout(timer)
           timer = null
           logger.info(enrollmentFailureEvent(error))
@@ -221,6 +261,8 @@ export function createMlcAgentRuntime({
       configuration = null
       loop = null
       telemetry = null
+      realtimePuller = null
+      pendingRealtimeEvent = null
       failures = 0
       if (timer !== null) timers.clearTimeout(timer)
       timer = null

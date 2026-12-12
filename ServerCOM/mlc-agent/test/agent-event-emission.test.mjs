@@ -78,3 +78,30 @@ test('le client d’événements rejette un payload sensible avant toute requêt
   }), { code: 'MLC_AGENT_TELEMETRY_UNAVAILABLE' })
   assert.equal(requests, 0)
 })
+
+test('le client d’événements garantit 50 éléments maximum et 2 KiB par payload avant toute requête', async () => {
+  let requests = 0
+  const client = createServerComTelemetryClient({
+    loadIdentity: () => ({
+      privateKeyPem: '-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----\n',
+      clientCertificatePem: '-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----\n',
+      caCertificatePem: '-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----\n',
+    }),
+    request() { requests += 1; throw new Error('request must not run') },
+  })
+  const baseEvent = (suffix) => ({
+    eventId: `22222222-2222-4222-8222-${String(suffix).padStart(12, '0')}`,
+    type: 'realtime_variables', occurredAt: '2030-01-15T12:00:00.000Z',
+    payload: { formatVersion: 1, collectedAt: '2030-01-15T12:00:00.000Z', variables: { systemBootedAt: '2030-01-15T10:00:00.000Z' } },
+  })
+
+  await assert.rejects(client.publishEvents({
+    configuration: { central: { baseUrl: 'https://mlc-central.invalid' } },
+    events: Array.from({ length: 51 }, (_, index) => baseEvent(index)),
+  }), { code: 'MLC_AGENT_TELEMETRY_UNAVAILABLE' })
+  await assert.rejects(client.publishEvents({
+    configuration: { central: { baseUrl: 'https://mlc-central.invalid' } },
+    events: [{ ...baseEvent(1), payload: { first: 'x'.repeat(1024), second: 'x'.repeat(1024) } }],
+  }), { code: 'MLC_AGENT_TELEMETRY_UNAVAILABLE' })
+  assert.equal(requests, 0)
+})

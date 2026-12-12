@@ -1,0 +1,109 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { projectRealtimeVariables, realtimeVariablesEventId } from '../src/realtime-variables.mjs'
+import { createMlcAgentRuntime } from '../src/runtime.mjs'
+
+const snapshot = Object.freeze({ formatVersion: 1, collectedAt: '2030-01-15T12:00:00.000Z', variables: Object.freeze({ systemBootedAt: '2030-01-15T10:00:00.000Z', 'companion.version': '5.1.0', token: 'never' }) })
+
+test('la projection I4 est fixe, expurgée et sous 2 KiB', () => {
+  assert.deepEqual(projectRealtimeVariables(snapshot), { formatVersion: 1, collectedAt: '2030-01-15T12:00:00.000Z', variables: { systemBootedAt: '2030-01-15T10:00:00.000Z', 'companion.version': '5.1.0' } })
+  assert.throws(() => projectRealtimeVariables({ ...snapshot, variables: { systemBootedAt: 'bad' } }), { code: 'MLC_AGENT_REALTIME_VARIABLES_UNAVAILABLE' })
+})
+
+test('eventId I4 est v5 déterministe par device boot et collectedAt', () => {
+  const a = realtimeVariablesEventId('device-a', '33333333-3333-4333-8333-333333333333', snapshot.collectedAt)
+  assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  assert.equal(a, realtimeVariablesEventId('device-a', '33333333-3333-4333-8333-333333333333', snapshot.collectedAt))
+  assert.notEqual(a, realtimeVariablesEventId('device-a', '33333333-3333-4333-8333-333333333333', '2030-01-15T12:00:01.000Z'))
+})
+
+test('le puller I4 emploie uniquement la requête loopback fixe et un double sans socket', async () => {
+  const captured = []
+  const response = new EventEmitter()
+  response.statusCode = 200
+  response.headers = { 'content-type': 'application/json; charset=utf-8' }
+  const { createRealtimeVariablesPuller } = await import('../src/realtime-variables.mjs')
+  const puller = createRealtimeVariablesPuller({
+    readFile: () => 'a'.repeat(64),
+    request(options, onResponse) {
+      captured.push(options)
+      return Object.assign(new EventEmitter(), {
+        end() {
+          queueMicrotask(() => {
+            onResponse(response)
+            response.emit('data', Buffer.from(JSON.stringify(snapshot)))
+            response.emit('end')
+          })
+        },
+        destroy() {},
+      })
+    },
+  })
+
+  assert.deepEqual(await puller.pull(), projectRealtimeVariables(snapshot))
+  assert.deepEqual(captured, [{
+    protocol: 'http:', hostname: '127.0.0.1', port: 3000, method: 'GET',
+    path: '/api/telemetry/v1/realtime-variables',
+    headers: { accept: 'application/json', authorization: `Bearer ${'a'.repeat(64)}` },
+  }])
+})
+
+test('le timer poursuit, expurge les erreurs et rejoue exactement le même événement non accusé', async () => {
+  const scheduled = []
+  const logs = []
+  const published = []
+  let pulls = 0
+  let realtimeAttempts = 0
+  const timers = {
+    setTimeout(callback, delay) {
+      const timer = { callback, delay, cleared: false }
+      scheduled.push(timer)
+      return timer
+    },
+    clearTimeout(timer) { timer.cleared = true },
+  }
+  const runtime = createMlcAgentRuntime({
+    configuration: Object.freeze({ formatVersion: 1, enabled: true, rebootEnabled: false, central: Object.freeze({ baseUrl: 'https://mlc-central.invalid' }), device: Object.freeze({ publicId: 'device-a' }) }),
+    bootstrapExists: () => false,
+    bootIdentity: { async read() { return '33333333-3333-4333-8333-333333333333' } },
+    createLoop: () => ({ async runOnce() {} }),
+    createRealtimePuller: () => ({
+      async pull() {
+        pulls += 1
+        if (pulls === 1) {
+          const error = new Error('SECRET_SENTINEL')
+          error.category = 'SECRET_SENTINEL'
+          throw error
+        }
+        return projectRealtimeVariables(snapshot)
+      },
+    }),
+    createTelemetry: () => ({
+      async publish() {},
+      async publishEvents({ events }) {
+        if (events[0].type !== 'realtime_variables') return { accepted: true }
+        published.push(events[0])
+        realtimeAttempts += 1
+        if (realtimeAttempts === 1) throw new Error('transient')
+        return { accepted: true }
+      },
+    }),
+    timers,
+    logger: { info(event) { logs.push(event) } },
+  })
+
+  await runtime.start()
+  await scheduled[0].callback()
+  await scheduled[1].callback()
+  await scheduled[2].callback()
+  await runtime.stop()
+
+  assert.equal(pulls, 2, 'le retry de publication ne doit pas re-pull le snapshot non accusé')
+  assert.equal(published.length, 2)
+  assert.equal(published[0].eventId, published[1].eventId)
+  assert.deepEqual(published.map((event) => event.payload), [projectRealtimeVariables(snapshot), projectRealtimeVariables(snapshot)])
+  const failures = logs.filter((event) => event.event === 'mlc_agent.realtime_variables_pull_failed')
+  assert.deepEqual(failures, [{ event: 'mlc_agent.realtime_variables_pull_failed', category: 'unavailable' }, { event: 'mlc_agent.realtime_variables_pull_failed', category: 'unavailable' }])
+  assert.doesNotMatch(JSON.stringify(logs), /SECRET_SENTINEL|token|authorization|payload/i)
+})

@@ -205,6 +205,7 @@ test('createMlcAgentRuntime enrôle une seule fois au démarrage si le bootstrap
     'mlc_agent.enrollment_succeeded',
     'runOnce',
     'publishTelemetry',
+    'mlc_agent.realtime_variables_pull_failed',
   ])
   assert.equal(scheduled.length, 2)
   assert.equal(scheduled[1].delay, 100)
@@ -264,6 +265,7 @@ test('createMlcAgentRuntime sérialise boucle et télémétrie, applique le back
     'runOnce',
     'publishTelemetry',
     'mlc_agent.telemetry_failed',
+    'mlc_agent.realtime_variables_pull_failed',
   ])
   assert.equal(scheduled.length, 2)
   assert.equal(scheduled[1].delay, 7)

@@ -12,6 +12,7 @@ const READ_ACTION = "read-projection";
 const UPDATE_ACTION = "update-configuration";
 const INSTALL_BOOTSTRAP_ACTION = "install-bootstrap";
 const VERIFY_REBOOT_TOKEN_ACTION = "verify-reboot-token";
+const VERIFY_REALTIME_VARIABLES_TOKEN_ACTION = "verify-realtime-variables-token";
 const CONFIG_PATH = "/etc/mlc-agent/agent.json";
 const STATE_DIRECTORY = "/var/lib/mlc-agent";
 const BOOTSTRAP_PATH = `${STATE_DIRECTORY}/bootstrap.json`;
@@ -20,6 +21,7 @@ const BOOTSTRAP_MODE = 0o600;
 const REBOOT_TOKEN_DIRECTORY = "/etc/servercom";
 const REBOOT_TOKEN_PATH = `${REBOOT_TOKEN_DIRECTORY}/reboot-token`;
 const REBOOT_TOKEN_MODE = 0o600;
+const REALTIME_VARIABLES_TOKEN_PATH = "/etc/mlc-agent/realtime-variables-token";
 const REBOOT_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const REBOOT_URL_PATTERN = /^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/;
 
@@ -107,6 +109,10 @@ function verifyRebootToken({ token, filesystem = fs, rebootTokenPath = REBOOT_TO
   const expected = Buffer.from(stored, "utf8");
   if (presented.length !== expected.length) return { ok: true, accepted: false };
   return { ok: true, accepted: timingSafeEqual(presented, expected) };
+}
+
+function verifyRealtimeVariablesToken({ token, filesystem = fs, realtimeVariablesTokenPath = REALTIME_VARIABLES_TOKEN_PATH } = {}) {
+  return verifyRebootToken({ token, filesystem, rebootTokenPath: realtimeVariablesTokenPath });
 }
 
 function unavailable() {
@@ -431,6 +437,11 @@ function createMlcAgentConfigPrivilegedHelper({
             store,
           });
         }
+        if (action === VERIFY_REALTIME_VARIABLES_TOKEN_ACTION) {
+          if (payload === null || typeof payload !== "object" || Array.isArray(payload)
+            || Object.keys(payload).join(",") !== "token" || typeof payload.token !== "string") throw unavailable();
+          return verifyRealtimeVariablesToken({ token: payload.token, filesystem });
+        }
         if (action === VERIFY_REBOOT_TOKEN_ACTION) {
           if (payload === null || typeof payload !== "object" || Array.isArray(payload)
             || Object.keys(payload).join(",") !== "token" || typeof payload.token !== "string") throw unavailable();
@@ -464,7 +475,9 @@ module.exports = {
   IDENTITY_DIRECTORY,
   REBOOT_TOKEN_DIRECTORY,
   REBOOT_TOKEN_PATH,
+  REALTIME_VARIABLES_TOKEN_PATH,
   VERIFY_REBOOT_TOKEN_ACTION,
+  VERIFY_REALTIME_VARIABLES_TOKEN_ACTION,
   createMlcAgentConfigPrivilegedHelper,
   installBootstrap,
   normalizeRebootBaseUrl,

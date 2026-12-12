@@ -6,6 +6,7 @@ const READ_ACTION = "read-projection";
 const UPDATE_ACTION = "update-configuration";
 const INSTALL_BOOTSTRAP_ACTION = "install-bootstrap";
 const VERIFY_REBOOT_TOKEN_ACTION = "verify-reboot-token";
+const VERIFY_REALTIME_VARIABLES_TOKEN_ACTION = "verify-realtime-variables-token";
 const REBOOT_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const MAX_OUTPUT_BYTES = 64 * 1024;
 
@@ -160,6 +161,10 @@ function createMlcAgentConfigProjectionClient({
         { token },
         (result) => (typeof result.accepted === "boolean" ? result.accepted : undefined),
       );
+    },
+    verifyRealtimeVariablesToken(token) {
+      if (typeof token !== "string" || !REBOOT_TOKEN_PATTERN.test(token)) return Promise.resolve(false);
+      return invoke(VERIFY_REALTIME_VARIABLES_TOKEN_ACTION, { token }, (result) => (typeof result.accepted === "boolean" ? result.accepted : undefined));
     },
     /**
      * Redémarre `mlc-agent.service` par le helper dédié : sous-verbe unique

@@ -9,6 +9,7 @@ const { createKioskAccessMiddleware } = require("./kiosk-access");
 const { registerRebootRoute } = require("./reboot-route");
 const { registerRebootPushRoute } = require("./reboot-push-route");
 const { registerConfigProjectionRoute } = require("./config-projection-route");
+const { registerRealtimeVariablesRoute } = require("./realtime-variables-route");
 const { createMlcAgentConfigProjectionClient } = require("../../tools/mlc-agent-manager/privileged-client");
 const { createRebootGuard } = require("../restart/reboot-guard");
 const { createSystemMetricsCollector } = require("../lib/system-metrics");
@@ -101,6 +102,12 @@ function createApp(baseDir, deps) {
   // Lecture distante de la projection d'agent : même jeton ServerCOM↔Centrale,
   // aucune surface sur un port auxiliaire et aucune donnée secrète.
   registerConfigProjectionRoute(app, { verifyToken: verifyRebootToken, projectionClient: rebootPrivilegedClient });
+  registerRealtimeVariablesRoute(app, {
+    verifyToken: typeof deps.verifyRealtimeVariablesToken === "function"
+      ? deps.verifyRealtimeVariablesToken
+      : (token) => rebootPrivilegedClient.verifyRealtimeVariablesToken(token),
+    provider: deps.realtimeVariablesProvider,
+  });
 
   // Auth middleware - APRÈS les routes publiques
   if (deps.authMiddleware) app.use(createKioskAccessMiddleware(deps.authMiddleware));

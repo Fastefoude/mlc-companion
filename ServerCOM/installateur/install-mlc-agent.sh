@@ -222,7 +222,7 @@ done
 CONFIGCTL_RULE_STAGING=$(mktemp "${TMPDIR:-/tmp}/mlc-agent-configctl-rule.XXXXXX")
 trap 'rm -f "$CONFIGCTL_RULE_STAGING"' EXIT
 cat > "$CONFIGCTL_RULE_STAGING" <<'EOF'
-servercom ALL=(root) NOPASSWD: /usr/local/sbin/mlc-agent-configctl read-projection, /usr/local/sbin/mlc-agent-configctl update-configuration, /usr/local/sbin/mlc-agent-configctl install-bootstrap, /usr/local/sbin/mlc-agent-configctl verify-reboot-token
+servercom ALL=(root) NOPASSWD: /usr/local/sbin/mlc-agent-configctl read-projection, /usr/local/sbin/mlc-agent-configctl update-configuration, /usr/local/sbin/mlc-agent-configctl install-bootstrap, /usr/local/sbin/mlc-agent-configctl verify-reboot-token, /usr/local/sbin/mlc-agent-configctl verify-realtime-variables-token
 EOF
 
 # Redémarrage de l'agent depuis l'UI : un seul sous-verbe, unité figée dans le
@@ -441,6 +441,16 @@ if [ ! -f "$CONFIG_PATH" ]; then
   log "configuration initiale créée : $CONFIG_PATH (enabled=false, rebootEnabled=true, baseUrl=$CENTRAL_URL)"
 else
   log "configuration existante préservée : $CONFIG_PATH"
+fi
+
+if [ ! -f "$ROOT$CONFIG_DIR/realtime-variables-token" ]; then
+  "$MLC_AGENT_NODE" - <<'NODE' > "$ROLLBACK_DIR/realtime-variables-token" || { rollback; exit 7; }
+process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))
+NODE
+  install -m 0600 "$ROLLBACK_DIR/realtime-variables-token" "$ROOT$CONFIG_DIR/realtime-variables-token" || { rollback; exit 7; }
+  if [ "$MLC_AGENT_INSTALL_TEST_MODE" != 1 ]; then
+    chown "$SERVICE_USER:$SERVICE_USER" "$ROOT$CONFIG_DIR/realtime-variables-token" || { rollback; exit 7; }
+  fi
 fi
 
 # Arbre agent : copie root:root, non inscriptible par le compte de service.

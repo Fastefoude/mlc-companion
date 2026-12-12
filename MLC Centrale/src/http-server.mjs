@@ -195,7 +195,7 @@ function validIsoUtcTimestamp(value) {
 
 const AGENT_EVENT_TYPES = new Set([
   'main_started', 'main_stopped', 'main_failed', 'started', 'stopped',
-  'enrollment_succeeded', 'enrollment_failed', 'loop_failed', 'telemetry_failed', 'reboot_executed',
+  'enrollment_succeeded', 'enrollment_failed', 'loop_failed', 'telemetry_failed', 'reboot_executed', 'realtime_variables',
 ])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const REDACTED_PAYLOAD_KEY = /(token|code|key|path|secret|password)/i

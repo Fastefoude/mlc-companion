@@ -201,7 +201,9 @@ test('apply installe arbre, helpers, règles et unité sans toucher serverCOM', 
     }
     assert.equal(exists(path.join(area.target, 'usr/local/sbin/mlc-agent-configctl')), true);
     const configctlRule = fs.readFileSync(path.join(area.target, 'etc/sudoers.d/mlc-agent-configctl'), 'utf8');
-    assert.match(configctlRule, /^servercom ALL=\(root\) NOPASSWD: \/usr\/local\/sbin\/mlc-agent-configctl read-projection, \/usr\/local\/sbin\/mlc-agent-configctl update-configuration, \/usr\/local\/sbin\/mlc-agent-configctl install-bootstrap, \/usr\/local\/sbin\/mlc-agent-configctl verify-reboot-token$/m);
+    assert.match(configctlRule, /^servercom ALL=\(root\) NOPASSWD: \/usr\/local\/sbin\/mlc-agent-configctl read-projection, \/usr\/local\/sbin\/mlc-agent-configctl update-configuration, \/usr\/local\/sbin\/mlc-agent-configctl install-bootstrap, \/usr\/local\/sbin\/mlc-agent-configctl verify-reboot-token, \/usr\/local\/sbin\/mlc-agent-configctl verify-realtime-variables-token$/m);
+    const realtimeToken = fs.readFileSync(path.join(area.target, 'etc/mlc-agent/realtime-variables-token'), 'utf8');
+    assert.match(realtimeToken, /^[a-f0-9]{64}$/);
     assert.equal(configctlRule.includes('systemctl'), false);
 
     // Redémarrage de l'agent délégué au compte servercom : un sous-verbe unique.
