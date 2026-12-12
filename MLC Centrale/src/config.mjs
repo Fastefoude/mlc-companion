@@ -8,6 +8,7 @@ const LOCAL_DATABASE_HOSTS = new Set(['127.0.0.1', 'localhost', '::1'])
 const DEFAULT_LEASE_EXPIRY_WORKER_INTERVAL_MS = 5_000
 const MINIMUM_LEASE_EXPIRY_WORKER_INTERVAL_MS = 1_000
 const MAXIMUM_LEASE_EXPIRY_WORKER_INTERVAL_MS = 60_000
+const CONFIG_CHECK_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 
 function isInside(parent, candidate) {
   const relative = path.relative(path.resolve(parent), path.resolve(candidate))
@@ -235,6 +236,10 @@ export function loadConfig(environment = process.env) {
   }
   const restartTime = environment.MLC_RESTART_TIME ?? '03:00'
   parseRestartTime(restartTime)
+  const configCheckTime = environment.MLC_CONFIG_CHECK_TIME ?? '04:00'
+  if (typeof configCheckTime !== 'string' || !CONFIG_CHECK_TIME_PATTERN.test(configCheckTime)) {
+    throw new Error('MLC_CONFIG_CHECK_TIME doit être une heure locale HH:MM.')
+  }
   // Fichier d'environnement réécrit par l'interface (port, planification).
   // Absent = réglages en lecture seule, ce qui est le cas hors lanceur.
   const envFile = environment.MLC_ENV_FILE && environment.MLC_ENV_FILE.length > 0
@@ -252,6 +257,7 @@ export function loadConfig(environment = process.env) {
     allowInsecureHttp,
     restartSchedule,
     restartTime,
+    configCheckTime,
     rebootEnabled,
     influxEvents,
     envFile,

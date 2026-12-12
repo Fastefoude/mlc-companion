@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { loadConfig } from './config.mjs'
 import { createEnvFileStore } from './env-file-store.mjs'
+import { createConfigPullClient } from './config-pull-client.mjs'
 import { nextRestartAt } from './restart-schedule.mjs'
 import { createAuditLogRepository } from './audit-log-repository.mjs'
 import { createArtifactStore } from './artifact-store.mjs'
@@ -9,6 +10,8 @@ import { createDeviceRepository } from './device-repository.mjs'
 import { createDeviceReportRepository } from './device-report-repository.mjs'
 import { createAgentEventRepository } from './agent-event-repository.mjs'
 import { createAgentEventRetentionWorker } from './agent-event-retention-worker.mjs'
+import { createConfigProjectionWorker } from './config-projection-worker.mjs'
+import { createDeviceConfigFingerprintRepository } from './device-config-fingerprint-repository.mjs'
 import { createEnrollmentCertificateService } from './enrollment-certificate-service.mjs'
 import { createCertificateRenewalService } from './certificate-renewal-service.mjs'
 import { createEnrollmentRepository } from './enrollment-repository.mjs'
@@ -34,6 +37,8 @@ export function createApplication({
   createDeviceReportRepository: buildDeviceReportRepository = createDeviceReportRepository,
   createAgentEventRepository: buildAgentEventRepository = createAgentEventRepository,
   createAgentEventRetentionWorker: buildAgentEventRetentionWorker = createAgentEventRetentionWorker,
+  createConfigProjectionWorker: buildConfigProjectionWorker = createConfigProjectionWorker,
+  createDeviceConfigFingerprintRepository: buildDeviceConfigFingerprintRepository = createDeviceConfigFingerprintRepository,
   createEnrollmentRepository: buildEnrollmentRepository = createEnrollmentRepository,
   createMtlsAuthenticator: buildMtlsAuthenticator = createMtlsAuthenticator,
   createHealthServer: buildHealthServer = createHealthServer,
@@ -68,6 +73,14 @@ export function createApplication({
   const agentEventRepository = buildAgentEventRepository({ databaseUrl: config.databaseUrl })
   const agentEventRetentionWorker = buildAgentEventRetentionWorker({ agentEventRepository })
   const enrollmentRepository = buildEnrollmentRepository({ databaseUrl: config.databaseUrl })
+  const deviceConfigFingerprintRepository = buildDeviceConfigFingerprintRepository({ databaseUrl: config.databaseUrl })
+  const configChannelRepository = typeof enrollmentRepository.listConfigChannels === 'function'
+    ? enrollmentRepository
+    : { listConfigChannels: async () => [] }
+  const configProjectionWorker = buildConfigProjectionWorker({
+    enrollmentRepository: configChannelRepository, fingerprintRepository: deviceConfigFingerprintRepository,
+    configPullClient: createConfigPullClient(), auditLog, time: config.configCheckTime,
+  })
   const mtlsAuthenticator = buildMtlsAuthenticator({
     mtlsRepository: { authenticate: (input) => enrollmentRepository.authenticateMtls(input) },
   })
@@ -118,7 +131,7 @@ export function createApplication({
 
   return Object.freeze({
     config, database, credentialStore, sessionStore, auditLog, artifactStore, operationRepository, leaseExpiryWorker, deviceRepository, deviceIdentityRepository,
-    enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator, agentEventRepository, agentEventRetentionWorker, server,
+    enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator, agentEventRepository, agentEventRetentionWorker, deviceConfigFingerprintRepository, configProjectionWorker, server,
   })
 }
 
@@ -144,12 +157,14 @@ export async function startApplication({
 
   await application.leaseExpiryWorker.start()
   await application.agentEventRetentionWorker.start()
+  await application.configProjectionWorker.start()
   return application
 }
 
 export async function stopApplication({ application }) {
   application.leaseExpiryWorker.stop()
   application.agentEventRetentionWorker.stop()
+  application.configProjectionWorker.stop()
   await new Promise((resolve, reject) => {
     application.server.close((error) => error ? reject(error) : resolve())
   })

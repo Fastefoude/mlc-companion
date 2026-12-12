@@ -10,6 +10,7 @@ const enrollmentMigrationUrl = new URL('../migrations/005_device_enrollment.sql'
 const enrollmentIdempotencyMigrationUrl = new URL('../migrations/006_enrollment_invitation_idempotency.sql', import.meta.url)
 const deviceReportsMigrationUrl = new URL('../migrations/009_device_reports.sql', import.meta.url)
 const agentEventsMigrationUrl = new URL('../migrations/013_agent_events.sql', import.meta.url)
+const deviceConfigFingerprintsMigrationUrl = new URL('../migrations/014_device_config_fingerprints.sql', import.meta.url)
 
 test('la migration initiale définit les tables centrales et l’unicité des opérations actives par appareil', async () => {
   const sql = await readFile(migrationUrl, 'utf8')
@@ -98,5 +99,14 @@ test('la migration événements agent garde un tampon expurgé, idempotent et ch
   assert.match(sql, /CREATE INDEX agent_events_device_occurred_at_idx ON agent_events \(device_id, occurred_at DESC\)/i)
   assert.match(sql, /reboot_executed/i)
   assert.match(sql, /COMMIT;/i)
+})
+
+test('la migration des empreintes ne conserve que le sha256 par appareil', async () => {
+  const sql = await readFile(deviceConfigFingerprintsMigrationUrl, 'utf8')
+  assert.match(sql, /CREATE TABLE device_config_fingerprints/i)
+  assert.match(sql, /device_id UUID PRIMARY KEY REFERENCES devices\(id\) ON DELETE CASCADE/i)
+  assert.match(sql, /projection_sha256 CHAR\(64\) NOT NULL/i)
+  assert.match(sql, /pulled_at TIMESTAMPTZ NOT NULL/i)
+  assert.doesNotMatch(sql, /JSONB|projection\s+TEXT|configuration/i)
 })
 

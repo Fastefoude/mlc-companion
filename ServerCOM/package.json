@@ -3,6 +3,7 @@
   "version": "4.0.0",
   "main": "index.js",
   "scripts": {
+    "check": "node --check src/server/createApp.js && node --check src/server/config-projection-route.js",
     "bundle": "sh scripts/bundle-servercom.sh",
     "test": "node --test test/*.test.js tools/auth/test/*.test.js tools/security/test/*.test.js tools/net-config-api/test/*.test.js tools/surface-plus/test/*.test.js tools/companion-module-manager/test/*.test.js tools/display-manager/test/*.test.js tools/server-log/test/*.test.js",
     "test:release": "node --test test/release-servercom.test.js",

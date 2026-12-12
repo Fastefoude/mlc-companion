@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
 import { createAgentPollWaiter, MAX_AGENT_POLL_WAIT_MS } from './agent-poll-waiter.mjs'
+import { createConfigPullClient } from './config-pull-client.mjs'
 import { serveAdminAsset } from './admin-ui.mjs'
 import { encodeEnrollmentCode } from './enrollment-code.mjs'
 
@@ -26,6 +27,7 @@ const DEVICE_REPORT_PATH = /^\/api\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a
 const DEVICE_ARCHIVE_PATH = /^\/api\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/archive$/i
 const DEVICE_RESTORE_PATH = /^\/api\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/restore$/i
 const ADMIN_DEVICE_REBOOT_PUSH_PATH = /^\/api\/admin\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/reboot-push$/i
+const ADMIN_DEVICE_CONFIG_PULL_PATH = /^\/api\/admin\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/config-pull$/i
 const REBOOT_CHANNEL_TOKEN = /^[a-f0-9]{64}$/
 const REBOOT_CHANNEL_BASE_URL = /^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/
 const ENROLLMENT_INVITATION_TTL_MILLISECONDS = 15 * 60 * 1_000
@@ -421,6 +423,7 @@ export function createHealthServer({
   systemSettings = null,
   systemInfo = null,
   fetchFn = globalThis.fetch,
+  configPullClient = null,
   rebootPushTimeoutMs = 5_000,
   verifyCsrf = () => false,
   agentPollWaiter = createAgentPollWaiter(),
@@ -429,6 +432,39 @@ export function createHealthServer({
   now = () => new Date(),
 }) {
   const handler = async (request, response) => {
+    const configPullMatch = request.method === 'POST' ? ADMIN_DEVICE_CONFIG_PULL_PATH.exec(request.url) : null
+    if (configPullMatch) {
+      const session = requireAdministratorSession(request, response, sessionStore)
+      if (!session) return
+      const csrf = request.headers['x-mlc-csrf']
+      if (typeof csrf !== 'string' || !verifyCsrf({ request, session, token: csrf })) {
+        sendJson(response, 403, { error: 'csrf_invalide' })
+        return
+      }
+      if (!enrollmentRepository || typeof enrollmentRepository.getRebootChannel !== 'function') {
+        sendJson(response, 503, { error: 'config_canal_indisponible' })
+        return
+      }
+      let channel
+      try { channel = await enrollmentRepository.getRebootChannel({ deviceId: configPullMatch[1] }) } catch {
+        sendJson(response, 503, { error: 'config_canal_indisponible' })
+        return
+      }
+      if (!channel) {
+        sendJson(response, 409, { error: 'config_canal_absent' })
+        return
+      }
+      try {
+        await audit(auditLog, createId, { actorType: 'operator', actorId: session.login, action: 'config.pull_requested', objectType: 'device', objectId: configPullMatch[1], result: 'requested', metadataRedacted: {} })
+        const client = configPullClient ?? createConfigPullClient({ fetch: fetchFn })
+        const result = await client.pull(channel)
+        await audit(auditLog, createId, { actorType: 'operator', actorId: session.login, action: result.ok ? 'config.pull_succeeded' : 'config.pull_failed', objectType: 'device', objectId: configPullMatch[1], result: result.ok ? 'success' : 'failure', metadataRedacted: result.ok ? { revision: result.projection.revision } : { reason: result.reason } })
+        sendJson(response, result.ok ? 200 : 502, result.ok ? result : { ok: false, reason: result.reason })
+      } catch {
+        sendJson(response, 503, { error: 'config_pull_indisponible' })
+      }
+      return
+    }
     // Reboot distant simple : la route admin pousse vers ServerCOM avec le
     // jeton stocké à l'enrôlement, puis renvoie le résultat brut. Pas de
     // brouillon, pas de confirmation à deux temps : un seul POST.

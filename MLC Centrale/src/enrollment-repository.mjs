@@ -504,6 +504,19 @@ export function createEnrollmentRepository({
         return true
       })
     },
+    async listConfigChannels() {
+      return withClient(async (client) => {
+        const result = await client.query(
+          `SELECT device_id, bearer_token, servercom_base_url
+           FROM device_reboot_channels
+           ORDER BY device_id ASC`,
+        )
+        return result.rows.map((row) => ({
+          deviceId: row.device_id,
+          channel: { token: row.bearer_token, baseUrl: row.servercom_base_url },
+        }))
+      })
+    },
     async getRebootChannel({ deviceId }) {
       requireUuid(deviceId, 'deviceId')
       return withClient(async (client) => {
