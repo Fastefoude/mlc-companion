@@ -5,6 +5,7 @@
   "scripts": {
     "bundle": "sh scripts/bundle-servercom.sh",
     "test": "node --test test/*.test.js tools/auth/test/*.test.js tools/security/test/*.test.js tools/net-config-api/test/*.test.js tools/surface-plus/test/*.test.js tools/companion-module-manager/test/*.test.js tools/display-manager/test/*.test.js tools/server-log/test/*.test.js",
+    "test:release": "node --test test/release-servercom.test.js",
     "test:network": "node --test tools/net-config-api/test/*.test.js",
     "test:modules": "node --test tools/companion-module-manager/test/*.test.js",
     "test:display": "node --test tools/display-manager/test/*.test.js"

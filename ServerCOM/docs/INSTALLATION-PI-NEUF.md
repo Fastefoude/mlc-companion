@@ -20,6 +20,11 @@
 
 ## 1. Récupérer le dépôt (depuis n'importe quel ordi)
 
+> **Parcours « Pi seul » (nominal, v0.0.3)** : si une Release GitHub existe pour
+> le tag voulu, le bundle s'en télécharge **directement sur le Pi** — pas d'ordi
+> de préparation du tout (voir §1b). Les étapes 1-3 ne servent que pour (re)publier
+> une release. Voir `ServerCOM/scripts/release-servercom.sh`.
+
 ```bash
 git clone --branch v0.0.2 --depth 1 https://github.com/Fastefoude/mlc-companion.git
 cd mlc-companion/ServerCOM
@@ -27,6 +32,33 @@ cd mlc-companion/ServerCOM
 
 > Alternatives : la dernière version figée (`main`) sans `--branch`, ou un tag
 > de travail plus récent (`dev` pour les recettes en cours).
+
+## 1b. Parcours « Pi seul » — bundle depuis la Release GitHub (nominal)
+
+Sur le Pi neuf, directement (aucun ordi intermédiaire, aucun `npm`, aucun git) :
+
+```bash
+TAG=v0.0.3          # tag figé dont la release existe
+URL=https://github.com/Fastefoude/mlc-companion/releases/download/$TAG
+curl -fsSL -O $URL/servercom-bundle-$TAG.tar.gz
+curl -fsSL -O $URL/servercom-bundle-$TAG.tar.gz.sha256
+sha256sum -c servercom-bundle-$TAG.tar.gz.sha256      # doit répondre "OK"
+sudo mkdir -p /opt/mlc-staging
+sudo tar xzf servercom-bundle-$TAG.tar.gz -C /opt/mlc-staging
+cd /opt/mlc-staging/ServerCOM
+sudo sh installateur/install-pi5-lite.sh --dry-run --lan-address 192.168.0.50/24
+sudo sh installateur/install-pi5-lite.sh --lan-address 192.168.0.50/24
+```
+
+La publication d'une release (depuis un poste outillé) :
+
+```bash
+sh scripts/release-servercom.sh v0.0.3
+```
+
+Elle bundle depuis le tag (clone propre), publie `servercom-bundle-<tag>.tar.gz`
++ `.sha256` en assets de la release, puis **re-télécharge l'asset public et
+vérifie l'empreinte** contre le fichier local avant de déclarer succès.
 
 ## 2. Préparer l'ordinateur (une seule fois)
 
