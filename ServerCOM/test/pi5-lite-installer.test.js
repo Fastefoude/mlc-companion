@@ -44,6 +44,12 @@ function runInstaller(sandbox, drmDir, extraArgs = []) {
   });
 }
 
+function posixMode(target) {
+  const result = spawnSync('stat', ['-c', '%a', target], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  return Number.parseInt(result.stdout.trim(), 8);
+}
+
 function readKioskFile(sandbox, name) {
   return fs.readFileSync(path.join(sandbox, 'home', 'kiosk', '.config', 'labwc', name), 'utf8');
 }
@@ -73,6 +79,45 @@ test('l’orchestrateur ne touche pas au Wi-Fi et appelle les scripts existants'
   assert.match(script, /card\*-DSI-\*/);
 });
 
+test('Wi-Fi prêt en TEST_MODE : règle unmanaged et networkd en attente, sans activer d’AP', async (t) => {
+  const { sandbox, drmDir } = makeSandbox();
+  t.after(() => fs.rmSync(sandbox, { recursive: true, force: true }));
+
+  const unmanagedPath = path.join(sandbox, 'etc', 'NetworkManager', 'conf.d', '10-unmanaged-wlan0.conf');
+  const disabledNetworkPath = path.join(sandbox, 'etc', 'systemd', 'network', '40-wifi.network.disabled');
+  const first = runInstaller(sandbox, drmDir);
+  assert.equal(first.status, 0, `${first.stdout}\n${first.stderr}`);
+  assert.equal(fs.readFileSync(unmanagedPath, 'utf8'), '[keyfile]\nunmanaged-devices=interface-name:wlan0\n');
+  assert.match(fs.readFileSync(disabledNetworkPath, 'utf8'), /Wi-Fi désactivé par défaut/);
+  assert.equal(posixMode(unmanagedPath), 0o644);
+  assert.equal(posixMode(disabledNetworkPath), 0o644);
+  assert.equal(fs.existsSync(path.join(sandbox, 'etc', 'systemd', 'network', '40-wifi.network')), false);
+  assert.doesNotMatch(first.stdout, /(?:start|enable) hostapd/);
+
+  const second = runInstaller(sandbox, drmDir);
+  assert.equal(second.status, 0, `${second.stdout}\n${second.stderr}`);
+  assert.equal(fs.readFileSync(unmanagedPath, 'utf8'), '[keyfile]\nunmanaged-devices=interface-name:wlan0\n');
+  const backupRoot = path.join(sandbox, 'var', 'backups', 'mlc-pi5-installer');
+  const backupDirs = fs.readdirSync(backupRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  assert.ok(backupDirs.length >= 1);
+  assert.equal(
+    fs.readFileSync(path.join(backupRoot, backupDirs[0].name, '10-unmanaged-wlan0.conf'), 'utf8'),
+    '[keyfile]\nunmanaged-devices=interface-name:wlan0\n',
+  );
+  assert.match(second.stdout, /Wi-Fi prêt/);
+});
+
+test('dry-run liste la préparation Wi-Fi sans écrire les artefacts', async (t) => {
+  const { sandbox, drmDir } = makeSandbox();
+  t.after(() => fs.rmSync(sandbox, { recursive: true, force: true }));
+
+  const result = runInstaller(sandbox, drmDir, ['--dry-run']);
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /\[dry-run\] Wi-Fi prêt: création prévue.*10-unmanaged-wlan0\.conf.*40-wifi\.network\.disabled/);
+  assert.equal(fs.existsSync(path.join(sandbox, 'etc', 'NetworkManager', 'conf.d', '10-unmanaged-wlan0.conf')), false);
+  assert.equal(fs.existsSync(path.join(sandbox, 'etc', 'systemd', 'network', '40-wifi.network.disabled')), false);
+});
+
 test('bootstrap complet (0a/0b/0c) : pré-requis, Companion, réseau (décision admin 2026-12-09)', () => {
   const script = readInstaller();
   // 0a : pré-requis système installés si manquants (NodeSource 22, apt, raspi-config).
@@ -90,6 +135,12 @@ test('bootstrap complet (0a/0b/0c) : pré-requis, Companion, réseau (décision 
   // 0d : wait-online désactivés — le kiosk doit démarrer sans Internet (v4 §6.1).
   assert.match(script, /systemctl disable --now systemd-networkd-wait-online\.service/);
   assert.match(script, /systemctl disable --now NetworkManager-wait-online\.service/);
+  // 6/6 est purement informatif pour le diagnostic d'accès extérieur : routes
+  // et gestionnaires sont journalisés, sans changement automatique de WAN.
+  assert.match(script, /ip route show default/);
+  assert.match(script, /nmcli device status/);
+  assert.match(script, /Recette routes par défaut/);
+  assert.doesNotMatch(script, /WAN.*(?:connection|ipv4)\.(?:add|method manual)/i);
   // Fin d'installation : agent démarré, runtime redémarré, reboot automatique
   // (décision admin 2026-12-12 : « tout compris »), contournable par --skip-reboot.
   assert.match(script, /systemctl enable --now mlc-agent\.service/);

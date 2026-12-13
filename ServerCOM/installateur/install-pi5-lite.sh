@@ -130,6 +130,28 @@ KIOSK_HOME=$PI5_ROOT/home/kiosk
 LABWC_DIR=$KIOSK_HOME/.config/labwc
 GETTY_DIR=$PI5_ROOT/etc/systemd/system/getty@tty1.service.d
 CHROMIUM_POLICY_DIR=$PI5_ROOT/etc/chromium/policies/managed
+WIFI_UNMANAGED_FILE=$PI5_ROOT/etc/NetworkManager/conf.d/10-unmanaged-wlan0.conf
+WIFI_DISABLED_NETWORK=$PI5_ROOT/etc/systemd/network/40-wifi.network.disabled
+
+write_wifi_ready_file() {
+  # $1 = cible ; $2 = contenu. Les fichiers sont remplacés atomiquement et
+  # toute version existante est conservée dans une sauvegarde horodatée.
+  target=$1
+  content=$2
+  parent_dir=$(dirname -- "$target")
+  backup_dir=$PI5_ROOT/var/backups/mlc-pi5-installer/$(date -u +%Y%m%dT%H%M%SZ)
+  mkdir -p "$parent_dir"
+  chmod 0755 "$parent_dir"
+  if [ -f "$target" ]; then
+    mkdir -p "$backup_dir"
+    chmod 0700 "$backup_dir"
+    cp -p -- "$target" "$backup_dir/$(basename -- "$target")"
+  fi
+  temporary=$(mktemp "${target}.tmp.XXXXXX")
+  printf '%s' "$content" >"$temporary"
+  chmod 0644 "$temporary"
+  mv -f -- "$temporary" "$target"
+}
 
 install_owned_dir() {
   # $1 = chemin, $2 = mode
@@ -596,6 +618,29 @@ log "Activation par l'opérateur dans l'UI ServerCOM (mlc-networkctl / routes ne
 #     (exit 1) tant que NM n'a pas relâché l'interface.
 # Les deux correctifs sont bénins (no-op si déjà en place) : sans eux, la
 # PREMIERE activation Wi-Fi depuis l'UI échoue à coup sûr sur image neuve.
+if [ "$DRY_RUN" -eq 1 ]; then
+  log "[dry-run] Wi-Fi prêt: création prévue $WIFI_UNMANAGED_FILE et $WIFI_DISABLED_NETWORK (0644, aucune écriture)"
+else
+  write_wifi_ready_file "$WIFI_UNMANAGED_FILE" "[keyfile]
+unmanaged-devices=interface-name:wlan0
+"
+  write_wifi_ready_file "$WIFI_DISABLED_NETWORK" "# MLC Companion: Wi-Fi désactivé par défaut.
+# Fichier networkd neutre en attente de l'activation UI.
+# mlc-networkctl remplacera ce fichier par la configuration AP active.
+"
+  [ -f "$WIFI_UNMANAGED_FILE" ] || fail "règle NetworkManager unmanaged absente après écriture"
+  [ -f "$WIFI_DISABLED_NETWORK" ] || fail "fichier networkd Wi-Fi en attente absent après écriture"
+  [ "$(stat -c '%a' "$WIFI_UNMANAGED_FILE")" = "644" ] || fail "permissions invalides pour $WIFI_UNMANAGED_FILE"
+  [ "$(stat -c '%a' "$WIFI_DISABLED_NETWORK")" = "644" ] || fail "permissions invalides pour $WIFI_DISABLED_NETWORK"
+  if ! grep -Fx '[keyfile]' "$WIFI_UNMANAGED_FILE" >/dev/null || \
+     ! grep -Fx 'unmanaged-devices=interface-name:wlan0' "$WIFI_UNMANAGED_FILE" >/dev/null; then
+    fail "contenu invalide de la règle NetworkManager unmanaged"
+  fi
+  grep -F 'Wi-Fi désactivé par défaut' "$WIFI_DISABLED_NETWORK" >/dev/null || \
+    fail "contenu invalide du fichier networkd Wi-Fi en attente"
+  log "Wi-Fi prêt: règle unmanaged et fichier networkd neutre en attente créés (0644 ; AP toujours désactivé)."
+fi
+
 if [ "$DRY_RUN" -eq 0 ] && [ "$TEST_MODE" != "1" ]; then
   if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q "^hostapd.service"; then
     systemctl unmask hostapd.service >/dev/null 2>&1 || true
@@ -604,6 +649,12 @@ if [ "$DRY_RUN" -eq 0 ] && [ "$TEST_MODE" != "1" ]; then
   if systemctl is-active NetworkManager >/dev/null 2>&1; then
     systemctl reload NetworkManager 2>/dev/null || true
     log "NetworkManager rechargé (relit la règle unmanaged-wlan0 ; wlan0 passe en unmanaged)."
+  fi
+  if command -v nmcli >/dev/null 2>&1; then
+    NMCLI_WIFI_STATUS=$(nmcli device status 2>&1 || true)
+    log "État NetworkManager après préparation Wi-Fi:\n$NMCLI_WIFI_STATUS"
+    printf '%s\n' "$NMCLI_WIFI_STATUS" | grep -Eq '^wlan0[[:space:]]+.*unmanaged' || \
+      warn "NetworkManager ne signale pas wlan0 unmanaged : vérifier nmcli device status avant l'activation UI"
   fi
 fi
 
@@ -641,6 +692,18 @@ else
     systemctl restart serverCOM.service >/dev/null 2>&1 || \
       warn "serverCOM.service non redémarré"
     systemctl is-active --quiet serverCOM.service || fail "serverCOM.service inactif après redémarrage"
+  fi
+  if command -v ip >/dev/null 2>&1; then
+    DEFAULT_ROUTES=$(ip route show default 2>&1 || true)
+    log "Recette routes par défaut:\n$DEFAULT_ROUTES"
+  else
+    warn "ip indisponible : routes par défaut non listées"
+  fi
+  if command -v nmcli >/dev/null 2>&1; then
+    NMCLI_DEVICES=$(nmcli device status 2>&1 || true)
+    log "Recette interfaces et gestionnaires NetworkManager:\n$NMCLI_DEVICES"
+  else
+    warn "nmcli indisponible : gestionnaire des interfaces non listé"
   fi
 fi
 
