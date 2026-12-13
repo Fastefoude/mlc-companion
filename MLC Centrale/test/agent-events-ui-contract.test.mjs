@@ -23,3 +23,10 @@ test('l UI événements propose les 11 types, pagination 20 et ne rend que les c
   assert.match(script, /\[item\.type,item\.occurredAt,item\.receivedAt,item\.deviceId\]/)
   assert.doesNotMatch(script, /item\.payload|innerHTML/)
 })
+
+test('la section événements agent reste dans la console cachée avant connexion', () => {
+  const page = asset('/admin')
+
+  assert.match(page, /<section id="console" hidden>/)
+  assert.match(page, /id="agent-events-console"[\s\S]*<\/section><script src="\/admin\/agent-events-ui\.js"><\/script><\/section><\/main>/)
+})

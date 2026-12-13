@@ -33,6 +33,6 @@ export function serveAdminAsset(request, response) {
     'Cache-Control': 'no-store',
     Pragma: 'no-cache',
   })
-  response.end(path === '/admin' ? asset.body.replace('</main>', `${agentEventsHtml}</main>`) : asset.body)
+  response.end(path === '/admin' ? asset.body.replace('</section></main>', `${agentEventsHtml}</section></main>`) : asset.body)
   return true
 }

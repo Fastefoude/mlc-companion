@@ -160,6 +160,11 @@ if (openMlcAgentManagerBtn) {
 // ------------------------------
 // Manager settings
 // ------------------------------
+function updateSurfacePlusCardVisibility(enabled) {
+  if (!openSurfacePlusBtn) return;
+  openSurfacePlusBtn.hidden = !enabled;
+}
+
 async function loadManagerConfig() {
   if (!surfacePlusAutostartInput) return;
 
@@ -169,6 +174,7 @@ async function loadManagerConfig() {
     );
     if (!j.ok) throw new Error(j.error || "bad response");
     surfacePlusAutostartInput.checked = !!j.surfacePlusAutostart;
+    updateSurfacePlusCardVisibility(surfacePlusAutostartInput.checked);
     updateSurfacePlusAutostartLabel();
     if (settingsMsg) settingsMsg.textContent = "";
   } catch (e) {
@@ -200,6 +206,7 @@ async function saveManagerConfig() {
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || "bad response");
     surfacePlusAutostartInput.checked = !!j.surfacePlusAutostart;
+    updateSurfacePlusCardVisibility(surfacePlusAutostartInput.checked);
     updateSurfacePlusAutostartLabel();
     if (settingsMsg) {
       settingsMsg.textContent =
@@ -208,6 +215,7 @@ async function saveManagerConfig() {
   } catch (e) {
     if (settingsMsg) settingsMsg.textContent = "Erreur sauvegarde réglage";
     surfacePlusAutostartInput.checked = !surfacePlusAutostartInput.checked;
+    updateSurfacePlusCardVisibility(surfacePlusAutostartInput.checked);
     updateSurfacePlusAutostartLabel();
   } finally {
     surfacePlusAutostartInput.disabled = false;
@@ -216,6 +224,7 @@ async function saveManagerConfig() {
 
 if (surfacePlusAutostartInput) {
   surfacePlusAutostartInput.addEventListener("change", () => {
+    updateSurfacePlusCardVisibility(surfacePlusAutostartInput.checked);
     updateSurfacePlusAutostartLabel();
     saveManagerConfig();
   });

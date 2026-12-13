@@ -205,6 +205,7 @@
           <dl>
             <dt>Interface</dt><dd id="controlIfname">—</dd>
             <dt>Adresse IPv4</dt><dd id="controlAddresses">—</dd>
+            <dt>Adresse MAC</dt><dd id="controlMac">Indisponible</dd>
             <dt>Lien physique</dt><dd id="controlLink">—</dd>
             <dt>Profil NetworkManager</dt><dd id="controlConnection">—</dd>
             <dt>Route par défaut</dt><dd id="controlRoute">—</dd>
@@ -235,6 +236,7 @@
           <dl>
             <dt>Interface</dt><dd id="externalIfname">—</dd>
             <dt>Adresse IPv4</dt><dd id="externalAddresses">—</dd>
+            <dt>Adresse MAC</dt><dd id="externalMac">Indisponible</dd>
             <dt>Passerelle</dt><dd id="externalGateway">—</dd>
             <dt>Profil NetworkManager</dt><dd id="externalConnection">—</dd>
             <dt>Route par défaut</dt><dd id="externalRoute">—</dd>
@@ -359,6 +361,7 @@
         text(`${prefix}Technical`, [role.ifname, role.driver, role.bus].filter(Boolean).join(" · "));
         text(`${prefix}Ifname`, role.ifname);
         text(`${prefix}Addresses`, addresses(role));
+        text(`${prefix}Mac`, role.mac || "Indisponible");
         text(`${prefix}Connection`, role.networkManager?.connection || "Aucun profil actif");
         text(`${prefix}Route`, yesNo(role.defaultRoute));
 
