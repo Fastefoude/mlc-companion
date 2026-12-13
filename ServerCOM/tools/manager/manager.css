@@ -225,6 +225,10 @@ h2 {
   gap: 12px;
 }
 
+.tool-card[hidden] {
+  display: none !important;
+}
+
 .tool-card {
   position: relative;
   display: grid;
