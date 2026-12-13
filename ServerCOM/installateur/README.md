@@ -1,9 +1,31 @@
 # Installateur
 
+## Installation principale — Pi neuf depuis la Release v0.0.3
+
+Sur un Pi neuf, la méthode principale ne requiert ni `git` ni `npm`. Depuis la
+Release GitHub, télécharger le bundle, vérifier son empreinte, l’extraire, puis
+lancer **une seule commande** :
+
+```bash
+TAG=v0.0.3
+URL=https://github.com/Fastefoude/mlc-companion/releases/download/$TAG
+curl -fsSL -O $URL/servercom-bundle-$TAG.tar.gz
+curl -fsSL -O $URL/servercom-bundle-$TAG.tar.gz.sha256
+sha256sum -c servercom-bundle-$TAG.tar.gz.sha256
+sudo mkdir -p /opt/mlc-staging
+sudo tar xzf servercom-bundle-$TAG.tar.gz -C /opt/mlc-staging
+cd /opt/mlc-staging/ServerCOM
+sudo sh installateur/install-pi5-lite.sh
+```
+
+Prérequis du parcours Pi seul : `curl`, `tar` et `sha256sum` (présents sur
+l’image Raspberry Pi OS Lite). La procédure détaillée est dans
+[`../docs/INSTALLATION-PI-NEUF.md`](../docs/INSTALLATION-PI-NEUF.md).
+
 ## Orchestrateur Pi5 OS Lite — install-pi5-lite.sh
 
-Installation complète depuis l'artefact bundle git (validée terrain v0.0.3-dev,
-2026-12-12) :
+Installation complète depuis l'artefact bundle de la Release v0.0.3
+(préparation validée pour publication, 2026-12-13) :
 
 ```bash
 sudo sh installateur/install-pi5-lite.sh [--lan-address 192.168.0.50/24]
@@ -45,15 +67,17 @@ Tests locaux (aucune mutation système) : `MLC_PI5_TEST_MODE=1`, `MLC_PI5_ROOT=<
 ## Bundle git — scripts/bundle-servercom.sh
 
 ```bash
-npm run bundle                     # depuis ServerCOM/, défaut v0.0.1
-sh scripts/bundle-servercom.sh [tag]
+sh scripts/bundle-servercom.sh v0.0.3
+# équivalent depuis ServerCOM/ : npm run bundle -- v0.0.3
 ```
 
-Clone **propre** du tag depuis le dépôt distant (jamais l'arbre local),
+Le tag est **toujours explicite** : ne pas utiliser `npm run bundle` sans
+argument. Clone **propre** du tag depuis le dépôt distant (jamais l'arbre local),
 `npm ci` sur le poste de préparation uniquement, préflight de l'artefact,
 archive `tar.gz` + empreinte SHA-256 dans `dist/` (ignoré par git).
-Échec explicite si le tag est absent du dépôt distant, s'il ne pointe pas sur la base
-attendue (`a53ce9a` pour v0.0.1) ou si l'arbre cloné n'est pas propre.
+Échec explicite si le tag est absent du dépôt distant ou si l'arbre cloné n'est
+pas propre. La vérification d'empreinte de commit historique ne concerne que
+`v0.0.1`; le tag `v0.0.3` est validé par son existence sur le distant.
 Variables : `SERVERCOM_BUNDLE_REPO`, `SERVERCOM_BUNDLE_EXPECT_COMMIT`, `SERVERCOM_BUNDLE_OUT`.
 Transfert Pi : `tar -xzf servercom-bundle-<tag>-<horodatage>.tar.gz` puis vérification
 `sha256sum -c`. Le bundle reste une préparation locale : il ne vaut pas validation Pi.
