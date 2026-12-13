@@ -18,17 +18,23 @@ export function createAgentEventRepository({ databaseUrl, createClient = (option
       try {
         return await withClient(async (client) => {
           let inserted = 0
+          const insertedEvents = []
           for (const event of events) {
             const result = await client.query(
               `INSERT INTO agent_events (device_id, event_id, type, payload, occurred_at)
                VALUES ($1, $2, $3, $4, $5)
                ON CONFLICT (device_id, event_id) DO NOTHING
-               RETURNING event_id`,
+               RETURNING event_id, received_at`,
               [deviceId, event.eventId, event.type, event.payload, event.occurredAt],
             )
             inserted += result.rowCount
+            if (result.rowCount === 1) {
+              const receivedAt = new Date(result.rows[0]?.received_at)
+              if (Number.isNaN(receivedAt.getTime())) throw unavailable()
+              insertedEvents.push(Object.freeze({ ...event, receivedAt: receivedAt.toISOString() }))
+            }
           }
-          return Object.freeze({ inserted })
+          return Object.freeze({ inserted, events: Object.freeze(insertedEvents) })
         })
       } catch (error) {
         if (error?.code === '23503') {

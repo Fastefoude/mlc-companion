@@ -422,6 +422,7 @@ export function createHealthServer({
   deviceIdentityRepository,
   deviceReportRepository,
   agentEventRepository,
+  influxEventsRelay = null,
   artifactStore,
   enrollmentRepository,
   enrollmentCertificateService,
@@ -1115,6 +1116,17 @@ export function createHealthServer({
         return
       }
       sendJson(response, 202, { accepted: result.inserted })
+      if (influxEventsRelay && typeof influxEventsRelay.relay === 'function' && Array.isArray(result.events)) {
+        for (const event of result.events) {
+          void Promise.resolve().then(() => influxEventsRelay.relay({ ...event, deviceId: authenticated.device.id })).catch(() => {
+            void audit(auditLog, createId, {
+              actorType: 'system', actorId: 'mlc-centrale', action: 'agent.event.influx_relay',
+              objectType: 'agent-event', objectId: authenticated.device.id, result: 'failure',
+              metadataRedacted: { category: 'influx_events_write_failed' },
+            }).catch(() => {})
+          })
+        }
+      }
       return
     }
 

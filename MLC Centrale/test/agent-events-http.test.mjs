@@ -20,7 +20,7 @@ async function invoke(server, { headers = {}, body = '', url = '/api/agent/v1/mt
   return { ...result, json: result.body ? JSON.parse(result.body) : null }
 }
 
-function serverFor({ authenticate = async () => ({ configured: true, device: DEVICE }), recordBatch = async ({ events }) => ({ inserted: events.length }) } = {}) {
+function serverFor({ authenticate = async () => ({ configured: true, device: DEVICE }), recordBatch = async ({ events }) => ({ inserted: events.length }), influxEventsRelay = null } = {}) {
   const records = []
   const audits = []
   const server = createHealthServer({
@@ -28,7 +28,7 @@ function serverFor({ authenticate = async () => ({ configured: true, device: DEV
     mtlsAuthenticator: { authenticate },
     agentEventRepository: { recordBatch: async (input) => { records.push(input); return recordBatch(input) } },
     auditLog: { append: async (entry) => audits.push(entry) },
-    createId: () => '44444444-4444-4444-8444-444444444444',
+    createId: () => '44444444-4444-4444-8444-444444444444', influxEventsRelay,
   })
   return { server, records, audits }
 }
@@ -124,4 +124,28 @@ test('POST events mTLS refuse explicitement un appareil FK inconnu', async () =>
   assert.equal(response.statusCode, 404)
   assert.deepEqual(response.json, { error: 'appareil_introuvable' })
   assert.equal(audits.length, 0)
+})
+
+test('POST events mTLS relaie après persistance sans attendre InfluxDB et journalise son échec sans payload', async () => {
+  let releaseRelay
+  const relayStarted = new Promise((resolve) => { releaseRelay = resolve })
+  const relay = {
+    relay: async (event) => {
+      assert.deepEqual(event, { ...EVENT, deviceId: DEVICE.id, receivedAt: '2030-01-15T12:05:00.000Z' })
+      await relayStarted
+      throw new Error('influx indisponible')
+    },
+  }
+  const persisted = { inserted: 1, events: [{ ...EVENT, receivedAt: '2030-01-15T12:05:00.000Z' }] }
+  const { server, records, audits } = serverFor({ recordBatch: async () => persisted, influxEventsRelay: relay })
+
+  const response = await invoke(server, { body: JSON.stringify({ events: [EVENT] }) })
+
+  assert.equal(response.statusCode, 202)
+  assert.deepEqual(response.json, { accepted: 1 })
+  assert.deepEqual(records, [{ deviceId: DEVICE.id, events: [EVENT] }])
+  releaseRelay()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(audits.at(-1).metadataRedacted, { category: 'influx_events_write_failed' })
+  assert.doesNotMatch(JSON.stringify(audits), /bootId|33333333|influx indisponible/)
 })

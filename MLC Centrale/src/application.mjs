@@ -21,6 +21,7 @@ import { createOperatorCredentialStore } from './operator-credential-store.mjs'
 import { createOperatorSessionStore } from './operator-session-store.mjs'
 import { createLeaseExpiryWorker } from './lease-expiry-worker.mjs'
 import { createOperationRepository } from './operation-repository.mjs'
+import { createInfluxEventsRelay } from './influx-events-relay.mjs'
 import { createPostgresDatabase } from './postgres-database.mjs'
 
 export function createApplication({
@@ -37,6 +38,7 @@ export function createApplication({
   createDeviceReportRepository: buildDeviceReportRepository = createDeviceReportRepository,
   createAgentEventRepository: buildAgentEventRepository = createAgentEventRepository,
   createAgentEventRetentionWorker: buildAgentEventRetentionWorker = createAgentEventRetentionWorker,
+  createInfluxEventsRelay: buildInfluxEventsRelay = createInfluxEventsRelay,
   createConfigProjectionWorker: buildConfigProjectionWorker = createConfigProjectionWorker,
   createDeviceConfigFingerprintRepository: buildDeviceConfigFingerprintRepository = createDeviceConfigFingerprintRepository,
   createEnrollmentRepository: buildEnrollmentRepository = createEnrollmentRepository,
@@ -72,6 +74,11 @@ export function createApplication({
   const deviceReportRepository = buildDeviceReportRepository({ databaseUrl: config.databaseUrl })
   const agentEventRepository = buildAgentEventRepository({ databaseUrl: config.databaseUrl })
   const agentEventRetentionWorker = buildAgentEventRetentionWorker({ agentEventRepository })
+  const influxEventsRelay = config.influxEvents
+    ? buildInfluxEventsRelay({
+      config: { ...config.influxEvents, token: String(readFile(config.influxEvents.tokenFile, 'utf8')).trim() },
+    })
+    : buildInfluxEventsRelay({ config: null })
   const enrollmentRepository = buildEnrollmentRepository({ databaseUrl: config.databaseUrl })
   const deviceConfigFingerprintRepository = buildDeviceConfigFingerprintRepository({ databaseUrl: config.databaseUrl })
   const configChannelRepository = typeof enrollmentRepository.listConfigChannels === 'function'
@@ -101,7 +108,7 @@ export function createApplication({
   const requestReconfigure = () => { setTimeout(() => process.exit(76), 300) }
 
   const server = buildHealthServer({
-    database, credentialStore, sessionStore, auditLog, operationRepository, deviceRepository, deviceIdentityRepository, deviceReportRepository, agentEventRepository, artifactStore,
+    database, credentialStore, sessionStore, auditLog, operationRepository, deviceRepository, deviceIdentityRepository, deviceReportRepository, agentEventRepository, influxEventsRelay, artifactStore,
     enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator,
     tls,
     publicBaseUrl: config.publicBaseUrl,
@@ -131,7 +138,7 @@ export function createApplication({
 
   return Object.freeze({
     config, database, credentialStore, sessionStore, auditLog, artifactStore, operationRepository, leaseExpiryWorker, deviceRepository, deviceIdentityRepository,
-    enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator, agentEventRepository, agentEventRetentionWorker, deviceConfigFingerprintRepository, configProjectionWorker, server,
+    enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator, agentEventRepository, agentEventRetentionWorker, influxEventsRelay, deviceConfigFingerprintRepository, configProjectionWorker, server,
   })
 }
 

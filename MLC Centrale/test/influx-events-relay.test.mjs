@@ -73,7 +73,7 @@ test('le relais accepte le loopback IPv6 encadré et refuse les URL externes ava
   assert.equal(calls, 0)
 })
 
-test('le relais écrit un événement expurgé avec l horodatage d ingestion InfluxDB', async () => {
+test('le relais écrit un événement expurgé avec une clé de point InfluxDB stable', async () => {
   const calls = []
   const relay = createInfluxEventsRelay({
     config: {
@@ -101,9 +101,9 @@ test('le relais écrit un événement expurgé avec l horodatage d ingestion Inf
   assert.equal(calls.length, 1)
   assert.equal(calls[0].url, 'http://influxdb:8086/api/v2/write?org=mlc&bucket=mlc_agent_events&precision=ns')
   assert.equal(calls[0].options.headers.Authorization, 'Token test-token')
-  assert.match(calls[0].options.body, /^agent_event,device_id=device-1,event_type=enrollment_failed /)
+  assert.match(calls[0].options.body, /^agent_event,device_id=device-1,event_id=event-1,event_type=enrollment_failed /)
   assert.match(calls[0].options.body, /central_received_at="2026-12-12T14:00:00\.000Z"/)
-  assert.match(calls[0].options.body, /1797084300000000000$/)
+  assert.match(calls[0].options.body, /1797084000000000000$/)
 })
 
 test('le relais échoué ne consigne ni jeton ni payload dans sa télémétrie', async () => {
@@ -134,4 +134,28 @@ test('le relais échoué ne consigne ni jeton ni payload dans sa télémétrie',
   assert.equal(JSON.stringify(observations).includes('token-sentinel'), false)
   assert.equal(JSON.stringify(observations).includes('payload-sentinel'), false)
   assert.deepEqual(relay.metrics(), { failures: 1, queued: 0, oldestQueuedAgeMilliseconds: null })
+})
+
+test('le relais réécrit le même point Influx pour une reprise du même événement', async () => {
+  const bodies = []
+  let clock = 0
+  const relay = createInfluxEventsRelay({
+    config: { url: 'http://influxdb:8086', org: 'mlc', bucket: 'mlc_agent_events', token: 'test-token' },
+    now: () => new Date(`2026-12-12T14:0${clock += 1}:00.000Z`),
+    fetch: async (_url, options) => {
+      bodies.push(options.body)
+      return { ok: true, status: 204 }
+    },
+  })
+  const event = {
+    deviceId: 'device-1', eventId: 'event-1', type: 'loop_failed', payload: { category: 'controlled_category' },
+    receivedAt: '2026-12-12T14:00:00.000Z',
+  }
+
+  await relay.relay(event)
+  await relay.relay(event)
+
+  assert.equal(bodies.length, 2)
+  assert.match(bodies[0], /event_id=event-1/)
+  assert.equal(bodies[1], bodies[0])
 })

@@ -248,6 +248,32 @@ test('createApplication compose le repository de rapports dans la route mTLS sta
   assert.equal(serverDeviceReportRepository, deviceReportRepository)
 })
 
+test('createApplication compose le relais Influx activé avec son jeton externe', () => {
+  let relayConfig
+  let serverRelay
+  createApplication({
+    environment: {
+      MLC_DATABASE_URL: 'postgresql://mlc_central_login@postgres:5432/mlc_central',
+      MLC_DEPLOYMENT_TARGET: 'docker-debian',
+      MLC_OPERATOR_CREDENTIALS_FILE: '/run/secrets/mlc-central-operator.json',
+      MLC_ARTIFACT_STORAGE_ROOT: '/var/lib/mlc-central/artifacts',
+      MLC_INFLUX_EVENTS_ENABLED: 'true',
+      MLC_INFLUX_EVENTS_URL: 'http://influxdb:8086',
+      MLC_INFLUX_EVENTS_ORG: 'mlc',
+      MLC_INFLUX_EVENTS_TOKEN_FILE: '/run/secrets/influx_events_token',
+    },
+    createDatabase() { return { ping: async () => true } },
+    readFile(path) { assert.equal(path, '/run/secrets/influx_events_token'); return ' fixture-token\n' },
+    createInfluxEventsRelay({ config }) { relayConfig = config; return { relay: async () => ({ relayed: true }) } },
+    createHealthServer(options) { serverRelay = options.influxEventsRelay; return { listen() {}, close() {} } },
+  })
+
+  assert.deepEqual(relayConfig, {
+    url: 'http://influxdb:8086', org: 'mlc', bucket: 'mlc_agent_events', tokenFile: '/run/secrets/influx_events_token', token: 'fixture-token',
+  })
+  assert.equal(typeof serverRelay.relay, 'function')
+})
+
 test('createApplication ne compose plus aucune voie reboot-intents : seuls les canaux push sont câblés', () => {
   let serverOptions = null
   const application = createApplication({
