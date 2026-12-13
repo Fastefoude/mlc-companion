@@ -12,7 +12,7 @@ function requireEvent(event) {
   if (!event || typeof event !== 'object' || Array.isArray(event)) {
     throw new Error('Un événement InfluxDB est requis.')
   }
-  for (const name of ['deviceId', 'eventId', 'type', 'receivedAt']) {
+  for (const name of ['deviceId', 'eventId', 'type', 'occurredAt', 'receivedAt']) {
     if (typeof event[name] !== 'string' || event[name].length === 0) {
       throw new Error(`event.${name} est requis.`)
     }
@@ -24,13 +24,15 @@ function requireEvent(event) {
 
 function buildLine(event) {
   const payload = JSON.stringify(event.payload)
+  const occurredAtMilliseconds = Date.parse(event.occurredAt)
   const receivedAtMilliseconds = Date.parse(event.receivedAt)
+  if (Number.isNaN(occurredAtMilliseconds)) throw new Error('event.occurredAt doit être une date ISO valide.')
   if (Number.isNaN(receivedAtMilliseconds)) throw new Error('event.receivedAt doit être une date ISO valide.')
   // La clé du point est stable : InfluxDB remplace une reprise au lieu d'ajouter un doublon.
   const timestampNanoseconds = BigInt(receivedAtMilliseconds) * 1_000_000n
   return [
     `agent_event,device_id=${escapeTag(event.deviceId)},event_id=${escapeTag(event.eventId)},event_type=${escapeTag(event.type)}`,
-    `payload_json="${escapeField(payload)}",central_received_at="${escapeField(event.receivedAt)}"`,
+    `payload_json="${escapeField(payload)}",event_occurred_at="${escapeField(event.occurredAt)}",central_received_at="${escapeField(event.receivedAt)}"`,
     timestampNanoseconds.toString(),
   ].join(' ')
 }

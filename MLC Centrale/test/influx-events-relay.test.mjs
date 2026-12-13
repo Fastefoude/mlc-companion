@@ -13,6 +13,7 @@ test('le relais désactivé ne contacte pas InfluxDB et expose un état neutre',
     deviceId: 'device-1',
     eventId: 'event-1',
     type: 'loop_failed',
+    occurredAt: '2026-12-12T14:00:00.000Z',
     payload: {},
     receivedAt: '2026-12-12T14:00:00.000Z',
   })
@@ -93,6 +94,7 @@ test('le relais écrit un événement expurgé avec une clé de point InfluxDB s
     deviceId: 'device-1',
     eventId: 'event-1',
     type: 'enrollment_failed',
+    occurredAt: '2026-12-12T14:00:00.000Z',
     payload: { category: 'controlled_category', httpStatus: 400 },
     receivedAt: '2026-12-12T14:00:00.000Z',
   })
@@ -124,6 +126,7 @@ test('le relais échoué ne consigne ni jeton ni payload dans sa télémétrie',
       deviceId: 'device-1',
       eventId: 'event-1',
       type: 'loop_failed',
+      occurredAt: '2026-12-12T14:00:00.000Z',
       payload: { forbidden: 'payload-sentinel' },
       receivedAt: '2026-12-12T14:00:00.000Z',
     }),
@@ -148,7 +151,7 @@ test('le relais réécrit le même point Influx pour une reprise du même évén
     },
   })
   const event = {
-    deviceId: 'device-1', eventId: 'event-1', type: 'loop_failed', payload: { category: 'controlled_category' },
+    deviceId: 'device-1', eventId: 'event-1', type: 'loop_failed', occurredAt: '2026-12-12T14:00:00.000Z', payload: { category: 'controlled_category' },
     receivedAt: '2026-12-12T14:00:00.000Z',
   }
 

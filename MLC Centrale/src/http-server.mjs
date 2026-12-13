@@ -12,6 +12,7 @@ const MAX_DEVICE_REPORT_JSON_BYTES = 16 * 1024
 const MAX_AGENT_EVENTS_JSON_BYTES = 110 * 1024
 const MAX_AGENT_EVENTS_BATCH_SIZE = 50
 const MAX_AGENT_EVENT_PAYLOAD_BYTES = 2 * 1024
+const ADMIN_AGENT_EVENTS_PATH = '/api/admin/agent-events'
 const AGENT_LEASE_DURATION_MS = 30_000
 const AGENT_LEASE_RENEWAL_PATH = /^\/api\/agent\/v1\/operations\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/lease$/i
 const AGENT_EVENT_REPORT_PATH = /^\/api\/agent\/v1\/operations\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/events$/i
@@ -231,6 +232,29 @@ function validAgentEventsRequest(body) {
   })
 }
 
+function readAgentEventsQuery(body, now) {
+  if (!plainRecord(body)) return null
+  const allowed = new Set(['deviceId', 'type', 'from', 'to', 'limit', 'offset'])
+  if (Object.keys(body).some((name) => !allowed.has(name)) || typeof body.deviceId !== 'string' || !UUID.test(body.deviceId)) return null
+  if (body.type !== undefined && (typeof body.type !== 'string' || !AGENT_EVENT_TYPES.has(body.type))) return null
+  if (body.from !== undefined && !validIsoUtcTimestamp(body.from)) return null
+  if (body.to !== undefined && !validIsoUtcTimestamp(body.to)) return null
+  if (body.from && body.to && body.from >= body.to) return null
+  const limit = body.limit === undefined ? 20 : body.limit
+  const offset = body.offset === undefined ? 0 : body.offset
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0) return null
+  const current = now()
+  const from = body.from ?? new Date(current.getTime() - 90 * 24 * 60 * 60 * 1_000).toISOString()
+  return Object.freeze({ deviceId: body.deviceId, type: body.type, from, to: body.to, limit, offset })
+}
+
+function safeAgentEvent(event) {
+  if (!event || typeof event !== 'object') return null
+  if (typeof event.deviceId !== 'string' || typeof event.type !== 'string' || !AGENT_EVENT_TYPES.has(event.type)
+    || !validIsoUtcTimestamp(event.occurredAt) || !validIsoUtcTimestamp(event.receivedAt)) return null
+  return Object.freeze({ deviceId: event.deviceId, type: event.type, occurredAt: event.occurredAt, receivedAt: event.receivedAt })
+}
+
 function validDeviceReport(body) {
   if (!plainRecord(body) || Object.keys(body).sort().join(',') !== 'collectedAt,errors,formatVersion,health,host,services,variables'
     || body.formatVersion !== 1 || !validIsoUtcTimestamp(body.collectedAt)
@@ -423,6 +447,7 @@ export function createHealthServer({
   deviceReportRepository,
   agentEventRepository,
   influxEventsRelay = null,
+  influxEventsReader = null,
   artifactStore,
   enrollmentRepository,
   enrollmentCertificateService,
@@ -551,6 +576,37 @@ export function createHealthServer({
         return
       }
       sendJson(response, 200, { csrfToken })
+      return
+    }
+    if (request.method === 'POST' && request.url === ADMIN_AGENT_EVENTS_PATH) {
+      const session = requireAdministratorSession(request, response, sessionStore)
+      if (!session) return
+      const csrf = request.headers['x-mlc-csrf']
+      if (typeof csrf !== 'string' || !verifyCsrf({ request, session, token: csrf })) {
+        sendJson(response, 403, { error: 'csrf_invalide' })
+        return
+      }
+      let body
+      try { body = await readJson(request) } catch {
+        sendJson(response, 400, { error: 'filtre_invalide' })
+        return
+      }
+      const filters = readAgentEventsQuery(body, now)
+      if (!filters) {
+        sendJson(response, 400, { error: 'filtre_invalide' })
+        return
+      }
+      if (!influxEventsReader || influxEventsReader.enabled !== true || typeof influxEventsReader.list !== 'function') {
+        sendJson(response, 200, { source: 'disabled', items: [], page: { limit: filters.limit, offset: filters.offset, hasMore: false } })
+        return
+      }
+      try {
+        const result = await influxEventsReader.list(filters)
+        const items = Array.isArray(result?.items) ? result.items.map(safeAgentEvent).filter(Boolean) : []
+        sendJson(response, 200, { source: 'influx', items, page: { limit: filters.limit, offset: filters.offset, hasMore: result?.hasMore === true } })
+      } catch {
+        sendJson(response, 503, { error: 'influx_indisponible' })
+      }
       return
     }
     if (request.method === 'GET' && serveAdminAsset(request, response)) return
