@@ -3,8 +3,11 @@ import fs from 'node:fs'
 const CONFIGURATION_PATH = '/etc/mlc-agent/agent.json'
 const FILE_MODE = 0o640
 const PUBLIC_ID = /^[\x21-\x7e]{1,128}$/
+const REALTIME_VARIABLES_INTERVAL_DEFAULT_MS = 30_000
+const REALTIME_VARIABLES_INTERVAL_MIN_MS = 1_000
+const REALTIME_VARIABLES_INTERVAL_MAX_MS = 300_000
 const REQUIRED_KEYS = Object.freeze(['central', 'enabled', 'formatVersion'])
-const ALLOWED_KEYS = Object.freeze(['central', 'device', 'enabled', 'formatVersion', 'rebootEnabled'])
+const ALLOWED_KEYS = Object.freeze(['central', 'device', 'enabled', 'formatVersion', 'rebootEnabled', 'realtimeVariablesIntervalMs'])
 
 function unavailable() {
   const error = new Error('Configuration mlc-agent indisponible.')
@@ -23,6 +26,7 @@ function freezeConfiguration(configuration) {
     formatVersion: configuration.formatVersion,
     enabled: configuration.enabled,
     rebootEnabled: configuration.rebootEnabled,
+    realtimeVariablesIntervalMs: configuration.realtimeVariablesIntervalMs,
     central: Object.freeze({ baseUrl: configuration.central.baseUrl }),
     device: configuration.device ? Object.freeze({ publicId: configuration.device.publicId }) : null,
   })
@@ -38,6 +42,10 @@ function normalizeConfiguration(value) {
   // de l'agent est active sans clé ; `rebootEnabled: false` la ferme. Toute
   // autre valeur que true/false est refusée plutôt que convertie.
   if (keys.includes('rebootEnabled') && typeof value.rebootEnabled !== 'boolean') throw unavailable()
+  if (keys.includes('realtimeVariablesIntervalMs')
+    && (!Number.isInteger(value.realtimeVariablesIntervalMs)
+      || value.realtimeVariablesIntervalMs < REALTIME_VARIABLES_INTERVAL_MIN_MS
+      || value.realtimeVariablesIntervalMs > REALTIME_VARIABLES_INTERVAL_MAX_MS)) throw unavailable()
   if (!value.central || typeof value.central !== 'object' || Array.isArray(value.central)
     || Object.keys(value.central).length !== 1 || typeof value.central.baseUrl !== 'string') throw unavailable()
   // `device` est optionnel : `publicId` est une donnée système attribuée par
@@ -61,6 +69,9 @@ function normalizeConfiguration(value) {
     formatVersion: 1,
     enabled: value.enabled,
     rebootEnabled: keys.includes('rebootEnabled') ? value.rebootEnabled : true,
+    realtimeVariablesIntervalMs: keys.includes('realtimeVariablesIntervalMs')
+      ? value.realtimeVariablesIntervalMs
+      : REALTIME_VARIABLES_INTERVAL_DEFAULT_MS,
     central: { baseUrl: baseUrl.origin },
     device: keys.includes('device') ? { publicId: value.device.publicId } : null,
   })

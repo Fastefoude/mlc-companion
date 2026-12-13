@@ -30,7 +30,7 @@ const defaultLogger = Object.freeze({
 
 export function createMain({
   loadConfiguration = () => loadAgentConfiguration(),
-  createRuntime = ({ configuration }) => createMlcAgentRuntime({ configuration }),
+  createRuntime = ({ configuration, intervalMs }) => createMlcAgentRuntime({ configuration, intervalMs }),
   logger = defaultLogger,
 } = {}) {
   if (typeof loadConfiguration !== 'function'
@@ -52,7 +52,10 @@ export function createMain({
       }
 
       try {
-        runtime = createRuntime({ configuration })
+        runtime = createRuntime({
+          configuration,
+          intervalMs: configuration.realtimeVariablesIntervalMs,
+        })
       } catch {
         runtime = null
         throw unavailable()

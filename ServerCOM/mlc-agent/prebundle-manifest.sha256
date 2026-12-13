@@ -16,7 +16,7 @@ d37f56a57ece483f4bc4afeb03b1267640e5204b3615e11fb721f930b4ca7e7d *./deploy/syste
 27b60ec7ba73f2f0d918f10551d4d8cdcf629dd8b892969dee9aa863d0d8ee55 *./src/boot-identity.mjs
 ebb144a48c42d7aee69d49ec2f8a546fa459f38a037a8a656c45f162d9164a0c *./src/bootstrap.mjs
 6c11cfef1133e38e76819507836c16fc31859e18914f48825e2f6e59eb8387a2 *./src/certificate-renewal-client.mjs
-dce7b72f708575d362567d6963b8bb0a0087f9c8dc30868b5a19af7c739835b3 *./src/configuration.mjs
+52df470f29ebf093897239a477bf82b4836ff85af1623d8381ca69aabd2e1d8d *./src/configuration.mjs
 7f9bf97611694c7b880e5a3906ebae9720417aa79b904a8b3f3d8c0b0c20f86d *./src/device-identity.mjs
 159213bda9d2de6f3c0a087b80f7edb543394afb7cd1038bf3b66dc9165dfa57 *./src/enrollment-client.mjs
 a8b81dd692458ce9147027b038a44d09c4a31608111257a2ab3d78dc1a2d5341 *./src/enrollment-transport.mjs
@@ -26,7 +26,7 @@ faedc4ad1a77a37e2036dd21de542aa13f2a654f38e97f88c63ada4e1431a7e1 *./src/enrollme
 796c702858c8973e03eca8e31c5159122aa819fcd63839c7d4359fa99eec9f3d *./src/identity-rotation.mjs
 50f86e1779e8a5bdada2b2c6b211982963f0223873a4da37c51675600c387b90 *./src/identity-store.mjs
 eca50000a84b425ccbca40e65fbca57cdc4c31a4e85b2e1d0da26560a2684462 *./src/identity.mjs
-70f023dc25556c99aed0105e4db02faff3f2e03d17b62cef299fca3db5833c26 *./src/main.mjs
+f2a62c1a6d7f75df654fa0e420362362d23ec03e806ae8c50cf15e4c9b6d9713 *./src/main.mjs
 7b19f7f9cd4200c24a1a30e857790db1d4d3c14699475d6e2a5b773b1650af40 *./src/mtls-identity-client.mjs
 5c4b1fd52bafa9417035a368c051d8c47bec42e7f5c0a1b0fb6efab43939381a *./src/operation-client.mjs
 a5a561c6c20eba843ae5feeb256c8796687b016badf756d4814bfe57e909e08f *./src/operation-resume.mjs
@@ -48,7 +48,7 @@ e42b49cf46fcdb5a0d5fa2e7f418de0dd4905a9f599d3eb5a9ed8e0c4581de28 *./test/artifac
 ee0d391a104bd31d49612b00e3c595a175a99bdd610be11452ab7773c75d1aad *./test/boot-identity.test.mjs
 af3aea81a05f4b44db9d39ea7ced2b68b42082e12a55f0c9ff4242cbdeded916 *./test/bootstrap.test.mjs
 1eb07bf9fbb4307243eb78d073a832a62b72a52ef1638f6f2cb12c865605e1f7 *./test/certificate-renewal-client.test.mjs
-a0484779f4962b7a1b12062fe4d2030d17670e4da6cd47cb7cc42eb5aa7ecac8 *./test/configuration.test.mjs
+1783025cb3019dcc280a85a3744096e6471e57aefec2e3825031c3019ce5d44f *./test/configuration.test.mjs
 d8c93be9bb86c316955fe22a2f1bc03575fdc971c94aa93c2b642779dd9c94ba *./test/deploy-installer.test.mjs
 556eefbccf33aad5a7d1ebd12bed0bc5e52a9588dc43c8104784b4b3e1433353 *./test/deploy-rebootctl-installer.test.mjs
 ba7c27b8426708215bdedc43fc954351e219138645930fc1ec66e3aa618a9d05 *./test/deploy-servercom-installer.test.mjs
@@ -63,7 +63,7 @@ a2939e704de386d2bed5d469ecf736ec955ad595dccd217dc372c6f465ee88a1 *./test/identit
 ab6d34147ea7515b8739c8444f3f687ddf17ab70dbee174330a9a2ef979d1c9a *./test/identity-rotation.test.mjs
 097804cab8c1a782a8c5935ec8fd9df7973654b793cb6bc1a5c45f283c4e42a3 *./test/identity-store.test.mjs
 09c8776e3afd579335641a14a486057b4fee43485034bbd650cabf60aab7f728 *./test/identity.test.mjs
-d398cd109aaea61442d2bf44ffe1be3d304cffecbcf18ac4c23c5acbfb902649 *./test/main.test.mjs
+06e5672ab1aa9749d36879eb8e7a589e7be3a2be4675612210397cd7d9b01174 *./test/main.test.mjs
 097b8a3a7a4f7d8b0669e30dd6c1378fc9d7cdd6aae41da0ec8a677955bd11b7 *./test/mtls-identity-client.test.mjs
 434a00df8f7a0bf58b517b6f38962f3ce8041bb8a9037a5228bed8d391c9a9dd *./test/operation-client.test.mjs
 2989f07c1877f1e89b390a2385a96eb6440b866a73e8c631882b684c4a27a74b *./test/operation-resume.test.mjs

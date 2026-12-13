@@ -198,7 +198,19 @@ const AGENT_EVENT_TYPES = new Set([
   'enrollment_succeeded', 'enrollment_failed', 'loop_failed', 'telemetry_failed', 'reboot_executed', 'realtime_variables',
 ])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-const REDACTED_PAYLOAD_KEY = /(token|code|key|path|secret|password)/i
+// Secrets have common credential synonyms; this flat bounded alternation avoids backtracking hazards.
+const REDACTED_PAYLOAD_KEY = /(token|code|key|path|secret|password|credential|authorization|auth|cookie|certificate)/i
+const REALTIME_VARIABLES_VERSION = /^[\x20-\x7e]{1,128}$/
+
+function validRealtimeVariablesPayload(value) {
+  if (!plainRecord(value) || Object.keys(value).sort().join(',') !== 'collectedAt,formatVersion,variables'
+    || value.formatVersion !== 1 || !validIsoUtcTimestamp(value.collectedAt)
+    || !plainRecord(value.variables)) return false
+  const variableKeys = Object.keys(value.variables).sort()
+  if (variableKeys.join(',') !== 'companion.version,systemBootedAt' && variableKeys.join(',') !== 'systemBootedAt') return false
+  return validIsoUtcTimestamp(value.variables.systemBootedAt)
+    && (!Object.hasOwn(value.variables, 'companion.version') || (typeof value.variables['companion.version'] === 'string' && REALTIME_VARIABLES_VERSION.test(value.variables['companion.version'])))
+}
 
 function validAgentEventPayload(value, depth = 0) {
   if (depth > 6 || value === null || typeof value === 'boolean') return depth <= 6
@@ -214,7 +226,7 @@ function validAgentEventsRequest(body) {
   if (!plainRecord(body) || Object.keys(body).join(',') !== 'events' || !Array.isArray(body.events) || body.events.length < 1 || body.events.length > MAX_AGENT_EVENTS_BATCH_SIZE) return false
   return body.events.every((event) => {
     if (!plainRecord(event) || Object.keys(event).sort().join(',') !== 'eventId,occurredAt,payload,type') return false
-    if (typeof event.eventId !== 'string' || !UUID.test(event.eventId) || typeof event.type !== 'string' || !AGENT_EVENT_TYPES.has(event.type) || !validIsoUtcTimestamp(event.occurredAt) || !plainRecord(event.payload) || !validAgentEventPayload(event.payload)) return false
+    if (typeof event.eventId !== 'string' || !UUID.test(event.eventId) || typeof event.type !== 'string' || !AGENT_EVENT_TYPES.has(event.type) || !validIsoUtcTimestamp(event.occurredAt) || !plainRecord(event.payload) || (event.type === 'realtime_variables' ? !validRealtimeVariablesPayload(event.payload) : !validAgentEventPayload(event.payload))) return false
     try { return Buffer.byteLength(JSON.stringify(event.payload), 'utf8') <= MAX_AGENT_EVENT_PAYLOAD_BYTES } catch { return false }
   })
 }

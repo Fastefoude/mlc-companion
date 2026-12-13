@@ -18,8 +18,8 @@ function harness({ configuration = CONFIGURATION, startThrows = false, stopThrow
       calls.push('loadConfiguration')
       return configuration
     },
-    createRuntime: ({ configuration: injected }) => {
-      calls.push(['createRuntime', injected.enabled])
+    createRuntime: ({ configuration: injected, intervalMs }) => {
+      calls.push(['createRuntime', injected.enabled, intervalMs])
       return {
         async start() {
           calls.push('start')
@@ -65,8 +65,16 @@ test('le point d entrée charge la configuration puis démarre le runtime une se
   const { main, calls } = harness()
   const outcome = await main.start()
 
-  assert.deepEqual(calls, ['loadConfiguration', ['createRuntime', true], 'start'])
+  assert.deepEqual(calls, ['loadConfiguration', ['createRuntime', true, undefined], 'start'])
   assert.deepEqual(outcome, { state: 'idle' })
+})
+
+test('le point d entrée propage la cadence realtime validée au runtime', async () => {
+  const configuration = Object.freeze({ ...CONFIGURATION, realtimeVariablesIntervalMs: 12_000 })
+  const { main, calls } = harness({ configuration })
+
+  await main.start()
+  assert.deepEqual(calls, ['loadConfiguration', ['createRuntime', true, 12_000], 'start'])
 })
 
 test('le point d entrée démarre le runtime même lorsque la configuration désactive l agent', async () => {
@@ -74,7 +82,7 @@ test('le point d entrée démarre le runtime même lorsque la configuration dés
   const { main, calls } = harness({ configuration: disabled })
 
   await main.start()
-  assert.deepEqual(calls, ['loadConfiguration', ['createRuntime', false], 'start'])
+  assert.deepEqual(calls, ['loadConfiguration', ['createRuntime', false, undefined], 'start'])
 })
 
 test('le point d entrée expurge un échec de démarrage et sort en erreur', async () => {

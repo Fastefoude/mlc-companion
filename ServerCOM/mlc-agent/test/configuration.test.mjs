@@ -39,6 +39,7 @@ test('loadAgentConfiguration accepte un document v1 root:mlc-agent non secret et
     formatVersion: 1,
     enabled: true,
     rebootEnabled: true,
+    realtimeVariablesIntervalMs: 30_000,
     central: { baseUrl: 'https://mlc-central.example.invalid' },
     device: { publicId: 'mlc-device-001' },
   })
@@ -63,6 +64,7 @@ test('loadAgentConfiguration accepte une configuration sans device : le publicId
     formatVersion: 1,
     enabled: false,
     rebootEnabled: true,
+    realtimeVariablesIntervalMs: 30_000,
     central: { baseUrl: 'https://mlc-central.invalid' },
     device: null,
   })
@@ -121,6 +123,34 @@ test('loadAgentConfiguration accepte rebootEnabled booléen et le propage gelé'
 
   assert.equal(configuration.rebootEnabled, true)
   assert.ok(Object.isFrozen(configuration))
+})
+
+test('loadAgentConfiguration accepte realtimeVariablesIntervalMs borné et applique 30 secondes par défaut', () => {
+  const defaults = loadAgentConfiguration({
+    filesystem: createFilesystem({
+      content: JSON.stringify({ formatVersion: 1, enabled: true, central: { baseUrl: 'https://mlc-central.example.invalid' } }),
+    }),
+    expectedGroupId: 4242,
+  })
+  assert.equal(defaults.realtimeVariablesIntervalMs, 30_000)
+
+  const configured = loadAgentConfiguration({
+    filesystem: createFilesystem({
+      content: JSON.stringify({ formatVersion: 1, enabled: true, realtimeVariablesIntervalMs: 12_000, central: { baseUrl: 'https://mlc-central.example.invalid' } }),
+    }),
+    expectedGroupId: 4242,
+  })
+  assert.equal(configured.realtimeVariablesIntervalMs, 12_000)
+  assert.ok(Object.isFrozen(configured))
+
+  for (const interval of [0, -1, 999, 300_001, 1.5, '12000', null]) {
+    assert.throws(() => loadAgentConfiguration({
+      filesystem: createFilesystem({
+        content: JSON.stringify({ formatVersion: 1, enabled: true, realtimeVariablesIntervalMs: interval, central: { baseUrl: 'https://mlc-central.example.invalid' } }),
+      }),
+      expectedGroupId: 4242,
+    }), { code: 'MLC_AGENT_CONFIGURATION_UNAVAILABLE' }, `intervalle refusé attendu: ${JSON.stringify(interval)}`)
+  }
 })
 
 test('loadAgentConfiguration refuse rebootEnabled non booléen et applique true par défaut', () => {

@@ -79,6 +79,37 @@ test("store de projection accepte une configuration sans device : publicId null 
   assert.match(projection.revision, /^[a-f0-9]{64}$/);
 });
 
+for (const interval of [1_000, 300_000]) {
+  test(`store de projection accepte realtimeVariablesIntervalMs installé (${interval}) sans le publier`, () => {
+    const store = createMlcAgentConfigProjectionStore({
+      configPath: "/etc/mlc-agent/agent.json",
+      expectedOwner: { uid: 0, gid: 4242 },
+      filesystem: createFilesystem({
+        metadata: {
+          isFile: () => true,
+          isSymbolicLink: () => false,
+          mode: 0o100640,
+          uid: 0,
+          gid: 4242,
+        },
+        content: JSON.stringify({
+          formatVersion: 1,
+          enabled: false,
+          realtimeVariablesIntervalMs: interval,
+          central: { baseUrl: "https://mlc-central.invalid" },
+        }),
+      }),
+    });
+
+    const projection = store.readProjection();
+    assert.deepEqual(projection.configuration, {
+      enabled: false,
+      central: { baseUrl: "https://mlc-central.invalid" },
+      device: null,
+    });
+  });
+}
+
 for (const rebootEnabled of [true, false]) {
   test(`store de projection accepte rebootEnabled installé (${rebootEnabled}) sans le publier`, () => {
     const store = createMlcAgentConfigProjectionStore({

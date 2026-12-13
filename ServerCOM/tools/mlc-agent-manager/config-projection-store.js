@@ -68,12 +68,18 @@ function readConfiguration(content) {
   // `rebootEnabled` est facultatif lui aussi : la clé est installée par
   // install-mlc-agent.sh (lot 2) et appartient à la frontière reboot de
   // l'agent. Le manager la lit sans la publier ni la réécrire.
+  // `realtimeVariablesIntervalMs` reste facultatif et non secret : la clé
+  // règle la cadence du pull local et doit survivre aux mutations du manager.
   if (!isPlainObject(value)
-    || keys.some((key) => !["formatVersion", "enabled", "central", "device", "rebootEnabled"].includes(key))
+    || keys.some((key) => !["formatVersion", "enabled", "central", "device", "rebootEnabled", "realtimeVariablesIntervalMs"].includes(key))
     || !["formatVersion", "enabled", "central"].every((key) => keys.includes(key))
     || value.formatVersion !== 1
     || typeof value.enabled !== "boolean"
     || (keys.includes("rebootEnabled") && typeof value.rebootEnabled !== "boolean")
+    || (keys.includes("realtimeVariablesIntervalMs")
+      && (!Number.isInteger(value.realtimeVariablesIntervalMs)
+        || value.realtimeVariablesIntervalMs < 1000
+        || value.realtimeVariablesIntervalMs > 300000))
     || !hasExactlyKeys(value.central, ["baseUrl"])
     || (keys.includes("device")
       && (!hasExactlyKeys(value.device, ["publicId"])
@@ -91,6 +97,7 @@ function readConfiguration(content) {
   // devenir `false` (elle fermerait la frontière reboot de l'agent), et une
   // clé installée doit survivre à une mutation du manager.
   if (keys.includes("rebootEnabled")) configuration.rebootEnabled = value.rebootEnabled;
+  if (keys.includes("realtimeVariablesIntervalMs")) configuration.realtimeVariablesIntervalMs = value.realtimeVariablesIntervalMs;
   return configuration;
 }
 

@@ -58,6 +58,10 @@ test('POST events mTLS refuse sans client signé, type inconnu, plus de 50 et pa
     { events: [{ ...EVENT, type: 'unknown' }] },
     { events: Array.from({ length: 51 }, () => EVENT) },
     { events: [{ ...EVENT, payload: { token: 'never-store' } }] },
+    { events: [{ ...EVENT, payload: { auth: 'never-store' } }] },
+    { events: [{ ...EVENT, payload: { authorization: 'never-store' } }] },
+    { events: [{ ...EVENT, payload: { cookie: 'never-store' } }] },
+    { events: [{ ...EVENT, payload: { certificate: 'never-store' } }] },
     { events: [{ ...EVENT, payload: { note: 'x'.repeat(2049) } }] },
   ]) {
     const response = await invoke(server, { body: JSON.stringify(body) })
@@ -65,6 +69,53 @@ test('POST events mTLS refuse sans client signé, type inconnu, plus de 50 et pa
     assert.deepEqual(response.json, { error: 'evenements_invalides' })
   }
   assert.equal(records.length, 0)
+})
+
+test('POST events mTLS persiste realtime_variables dans sa projection exacte', async () => {
+  const { server, records, audits } = serverFor()
+  const event = {
+    ...EVENT,
+    type: 'realtime_variables',
+    payload: {
+      formatVersion: 1,
+      collectedAt: '2030-01-15T12:00:00.000Z',
+      variables: { systemBootedAt: '2030-01-15T11:00:00.000Z', 'companion.version': '5.1.0' },
+    },
+  }
+
+  const response = await invoke(server, { body: JSON.stringify({ events: [event] }) })
+
+  assert.equal(response.statusCode, 202)
+  assert.deepEqual(response.json, { accepted: 1 })
+  assert.deepEqual(records, [{ deviceId: DEVICE.id, events: [event] }])
+  assert.deepEqual(audits[0].metadataRedacted, { deviceId: DEVICE.id, type: 'realtime_variables', count: 1 })
+})
+
+test('POST events mTLS refuse realtime_variables hors projection avant persistance et audit', async () => {
+  const { server, records, audits } = serverFor()
+  const realtime = {
+    ...EVENT,
+    type: 'realtime_variables',
+    payload: {
+      formatVersion: 1,
+      collectedAt: '2030-01-15T12:00:00.000Z',
+      variables: { systemBootedAt: '2030-01-15T11:00:00.000Z' },
+    },
+  }
+
+  for (const payload of [
+    { ...realtime.payload, credential: 'never-store' },
+    { ...realtime.payload, authorization: 'never-store' },
+    { ...realtime.payload, cookie: 'never-store' },
+    { ...realtime.payload, certificate: 'never-store' },
+    { ...realtime.payload, variables: { ...realtime.payload.variables, hostname: 'never-store' } },
+  ]) {
+    const response = await invoke(server, { body: JSON.stringify({ events: [{ ...realtime, payload }] }) })
+    assert.equal(response.statusCode, 400)
+    assert.deepEqual(response.json, { error: 'evenements_invalides' })
+  }
+  assert.equal(records.length, 0)
+  assert.equal(audits.length, 0)
 })
 
 test('POST events mTLS refuse explicitement un appareil FK inconnu', async () => {
