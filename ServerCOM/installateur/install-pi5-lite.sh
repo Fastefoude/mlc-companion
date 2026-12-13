@@ -263,16 +263,23 @@ if [ "$TEST_MODE" != "1" ]; then
   # companion-update accepte les arguments non interactifs `stable <version>`.
   if [ "$DRY_RUN" -eq 0 ]; then
     INSTALLED_COMPANION=$(companion_build_version)
-    if [ "$INSTALLED_COMPANION" != "$PINNED_COMPANION" ]; then
+    # BUILD Companion : « 5.1.4+10065-stable-<hash> » — la version testée est la
+    # partie SEMVER AVANT le « + » ; les métadonnées de build (numéro/build/hash)
+    # ne comptent pas dans l'épinglage strict.
+    INSTALLED_VERSION=${INSTALLED_COMPANION%%+*}
+    [ -n "$INSTALLED_VERSION" ] || INSTALLED_VERSION=$INSTALLED_COMPANION
+    if [ "$INSTALLED_VERSION" != "$PINNED_COMPANION" ]; then
       log "0b Companion $INSTALLED_COMPANION != version testée $PINNED_COMPANION - épinglage strict en cours"
       companion-update stable "$PINNED_COMPANION" >/dev/null 2>&1 || \
         fail "épinglage Companion $PINNED_COMPANION impossible (companion-update stable $PINNED_COMPANION) - la version testée n'est pas installable ici; refus de continuer avec une version non testée"
       systemctl start companion.service >/dev/null 2>&1 || true
       INSTALLED_COMPANION=$(companion_build_version)
+      INSTALLED_VERSION=${INSTALLED_COMPANION%%+*}
+      [ -n "$INSTALLED_VERSION" ] || INSTALLED_VERSION=$INSTALLED_COMPANION
     fi
-    [ "$INSTALLED_COMPANION" = "$PINNED_COMPANION" ] || \
-      fail "Companion installé ($INSTALLED_COMPANION) != version testée ($PINNED_COMPANION): installation refusée (pin strict, manifeste $COMPAT_MANIFEST)"
-    log "0b Companion épingle: $INSTALLED_COMPANION (manifeste) - OK"
+    [ "$INSTALLED_VERSION" = "$PINNED_COMPANION" ] || \
+      fail "Companion installé ($INSTALLED_COMPANION, version $INSTALLED_VERSION) != version testée ($PINNED_COMPANION): installation refusée (pin strict, manifeste $COMPAT_MANIFEST)"
+    log "0b Companion épingle: $INSTALLED_COMPANION (version $INSTALLED_VERSION, manifeste) - OK"
   fi
 fi
 
