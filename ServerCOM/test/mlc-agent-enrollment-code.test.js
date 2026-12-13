@@ -304,14 +304,17 @@ test("le helper refuse un code d'un autre Central ou une invitation déjà dépo
   );
 });
 
-test("la mutation d'enrôlement n'admet que host, port et code", () => {
+test("la mutation d'enrôlement admet rebootUrl optionnelle et refuse les clés invalides", () => {
   assert.equal(isAllowedBootstrap({ host: HOST, port: PORT, code: "mlc1.abc" }), true);
+  assert.equal(isAllowedBootstrap({ host: HOST, port: PORT, code: "mlc1.abc", rebootUrl: "http://192.0.2.42:3000" }), true);
   assert.equal(isAllowedBootstrap({ host: "192.168.1.50", port: 8780, code: "mlc1.abc" }), true);
   assert.equal(isAllowedBootstrap({ host: HOST, port: 0, code: "mlc1.abc" }), false);
   assert.equal(isAllowedBootstrap({ host: HOST, port: 70000, code: "mlc1.abc" }), false);
   assert.equal(isAllowedBootstrap({ host: "", port: PORT, code: "mlc1.abc" }), false);
   assert.equal(isAllowedBootstrap({ host: HOST, port: PORT, code: "" }), false);
   assert.equal(isAllowedBootstrap({ host: HOST, port: PORT, code: "mlc1.abc", extra: 1 }), false);
+  assert.equal(isAllowedBootstrap({ host: HOST, port: PORT, code: "mlc1.abc", rebootUrl: "" }), false);
+  assert.equal(isAllowedBootstrap({ host: HOST, port: PORT, code: "mlc1.abc", rebootUrl: "http://192.0.2.42:3000", extra: 1 }), false);
   assert.equal(isAllowedBootstrap({ url: URL_BASE, code: "mlc1.abc" }), false);
 });
 
@@ -466,6 +469,49 @@ test("POST /bootstrap dépose l'invitation et ne renvoie jamais le jeton", async
   assert.equal(parsed.projection.configuration.enabled, true);
   assert.deepEqual(audit, [
     { event: "mlc_agent.enrollment.bootstrap_installed", actor: "operateur", revision: "b".repeat(64), fields: ["central.baseUrl", "enabled"], result: "success" },
+  ]);
+});
+
+test("POST /bootstrap accepte rebootUrl optionnelle, reste compatible sans elle et refuse les clés invalides", async (t) => {
+  const calls = [];
+  const server = http.createServer(createMlcAgentManagerLoopbackApp({
+    authMiddleware: (_request, _response, next) => next(),
+    agentConfigStore: { readProjection: () => ({}) },
+    bootstrapInstaller: {
+      installBootstrap: async (input) => {
+        calls.push(input);
+        return { schemaVersion: 1, revision: "b".repeat(64), configuration: { enabled: true, central: { baseUrl: URL_BASE }, device: null } };
+      },
+    },
+    getActor: () => "operateur",
+    audit: { record: async () => {} },
+  }));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const withReboot = await request(server, {
+    method: "POST",
+    path: "/bootstrap",
+    headers: { "content-type": "application/json" },
+  }, JSON.stringify({ host: HOST, port: PORT, code: "mlc1.fixture", rebootUrl: "http://192.0.2.42:3000" }));
+  const withoutReboot = await request(server, {
+    method: "POST",
+    path: "/bootstrap",
+    headers: { "content-type": "application/json" },
+  }, JSON.stringify({ host: HOST, port: PORT, code: "mlc1.fixture" }));
+  const invalid = await request(server, {
+    method: "POST",
+    path: "/bootstrap",
+    headers: { "content-type": "application/json" },
+  }, JSON.stringify({ host: HOST, port: PORT, code: "mlc1.fixture", extra: true }));
+
+  assert.equal(withReboot.status, 201);
+  assert.equal(withoutReboot.status, 201);
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(calls, [
+    { host: HOST, port: PORT, code: "mlc1.fixture", confirm: false, rebootUrl: "http://192.0.2.42:3000" },
+    { host: HOST, port: PORT, code: "mlc1.fixture", confirm: false },
   ]);
 });
 

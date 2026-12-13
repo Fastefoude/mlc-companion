@@ -86,6 +86,7 @@
           </label>
           <button id="enrollmentButton" class="save-button" type="submit">Installer l’invitation et activer l’agent</button>
         </form>
+        <p class="hint">Canal reboot : provisionné automatiquement (origine calculée côté serveur).</p>
         <p class="hint">L’adresse est saisie sous forme d’IP + port : le Central est joint en <code>https://IP:port</code>, ancré par la CA contenue dans le code. L’invitation est écrite dans <code>/var/lib/mlc-agent/bootstrap.json</code> (<code>0600</code>, compte <code>mlc-agent</code>) et l’agent est activé. Aucun jeton n’est conservé ni réaffiché. L’enrôlement démarre au prochain démarrage de l’agent : <code>sudo systemctl restart mlc-agent.service</code>.</p>
         <p id="enrollmentMessage" class="message" role="status" aria-live="polite"></p>
       </section>

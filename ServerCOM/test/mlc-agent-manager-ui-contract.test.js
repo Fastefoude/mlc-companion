@@ -48,7 +48,32 @@ test("UI bootstrap redémarre exactement une fois et affiche l échec de redéma
   await page.submitEnrollment();
   assert.equal(calls.filter((url) => url === "bootstrap").length, 1);
   assert.equal(calls.filter((url) => url === "agent/restart").length, 1);
+  assert.match(page.nodes.enrollmentMessage.textContent, /canal reboot provisionné/);
   assert.match(page.nodes.enrollmentMessage.textContent, /Redémarrage indisponible/);
+});
+
+test("UI bootstrap laisse l'origine reboot à l'autorité serveur", async () => {
+  const bodies = [];
+  let bootstrapCount = 0;
+  const page = ui({ fetch: async (url, init = {}) => {
+    if (url === "config") return json({ ok: true, projection });
+    if (url === "bootstrap") {
+      bootstrapCount += 1;
+      bodies.push(JSON.parse(init.body));
+      if (bootstrapCount === 1) return json({ ok: false, error: { code: "MLC_AGENT_BOOTSTRAP_PRESENT" } }, false, 409);
+      return json({ ok: true, projection }, true, 201);
+    }
+    if (url === "agent/restart") return json({ ok: true, restarted: true });
+    throw new Error("unexpected request");
+  } });
+  await new Promise((resolve) => setImmediate(resolve));
+  await page.submitEnrollment();
+
+  assert.deepEqual(bodies, [
+    { host: "192.0.2.1", port: 8443, code: "mlc1.fixture" },
+    { host: "192.0.2.1", port: 8443, code: "mlc1.fixture", confirm: true },
+  ]);
+  assert.match(page.nodes.enrollmentMessage.textContent, /canal reboot provisionné/);
 });
 
 test("UI configuration seule ne redémarre pas l agent", async () => {

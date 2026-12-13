@@ -233,8 +233,8 @@ async function installEnrollment(event) {
       ? "Ancien état supprimé, nouvelle invitation installée"
       : "Invitation installée";
     elements.enrollmentMessage.textContent = restarted
-      ? `${prefix}, agent activé et redémarré. L’enrôlement se déroule maintenant.`
-      : `${prefix} et agent activé. Redémarrage indisponible : redémarrer mlc-agent.service manuellement.`;
+      ? `${prefix}, agent activé et redémarré. canal reboot provisionné automatiquement. L’enrôlement se déroule maintenant.`
+      : `${prefix} et agent activé. canal reboot provisionné automatiquement. Redémarrage indisponible : redémarrer mlc-agent.service manuellement.`;
   } catch (_error) {
     elements.enrollmentMessage.textContent = "Service local indisponible : vérifier /etc/mlc-agent/agent.json et le helper privilégié.";
   } finally {
