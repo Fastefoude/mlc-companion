@@ -48,7 +48,8 @@ test("UI bootstrap redémarre exactement une fois et affiche l échec de redéma
   await page.submitEnrollment();
   assert.equal(calls.filter((url) => url === "bootstrap").length, 1);
   assert.equal(calls.filter((url) => url === "agent/restart").length, 1);
-  assert.match(page.nodes.enrollmentMessage.textContent, /canal reboot provisionné/);
+  assert.match(page.nodes.enrollmentMessage.textContent, /Demande de canal reboot déposée/);
+  assert.doesNotMatch(page.nodes.enrollmentMessage.textContent, /provisionné automatiquement/);
   assert.match(page.nodes.enrollmentMessage.textContent, /Redémarrage indisponible/);
 });
 
@@ -73,7 +74,8 @@ test("UI bootstrap laisse l'origine reboot à l'autorité serveur", async () => 
     { host: "192.0.2.1", port: 8443, code: "mlc1.fixture" },
     { host: "192.0.2.1", port: 8443, code: "mlc1.fixture", confirm: true },
   ]);
-  assert.match(page.nodes.enrollmentMessage.textContent, /canal reboot provisionné/);
+  assert.match(page.nodes.enrollmentMessage.textContent, /Demande de canal reboot déposée/);
+  assert.doesNotMatch(page.nodes.enrollmentMessage.textContent, /provisionné automatiquement/);
 });
 
 test("UI configuration seule ne redémarre pas l agent", async () => {

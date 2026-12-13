@@ -48,10 +48,12 @@ test("UI mlc-agent expose un formulaire de mutation bornée derrière confirmati
   assert.match(html, /id="enabledInput"/);
   assert.match(html, /id="centralUrlInput"/);
   assert.match(html, /id="saveButton"/);
-  assert.match(html, /Canal reboot : provisionné automatiquement \(origine calculée côté serveur\)/);
+  assert.match(html, /Canal reboot : demandé dans l’invitation ; vérifier sa disponibilité dans Centrale après l’enrôlement\./);
+  assert.doesNotMatch(html, /Canal reboot : provisionné automatiquement/);
   assert.doesNotMatch(html, /name="rebootUrl"/);
   assert.doesNotMatch(html, /enrollmentRebootUrlInput/);
-  assert.match(script, /canal reboot provisionné/);
+  assert.match(script, /Demande de canal reboot déposée/);
+  assert.doesNotMatch(script, /provisionné automatiquement/);
   assert.match(script, /window\.confirm\(/);
   assert.match(script, /method:\s*"PATCH"/);
   assert.match(script, /expectedRevision/);
