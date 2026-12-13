@@ -1,15 +1,17 @@
 # Objectifs MLC Companion v0.0.4
 
-Statut : cadrage initial, objectifs planifiés ; aucun objectif ci-dessous n'est réputé réalisé du seul fait de figurer ici. Branche de travail : `dev`. `main` reste figée. Source : `Obsidian_Vault/MLC-Projet-vault perso/mlc-perso/amelioration_ 0.0.4.md` et réponses de l'administrateur du 13 décembre 2026. La présente checklist est évolutive : seul l'administrateur ajoute ou retire un objectif du périmètre.
+Statut : développement en cours ; les statuts et preuves sont précisés par objectif. Branche de travail : `dev`. `main` reste figée. Source : `Obsidian_Vault/MLC-Projet-vault perso/mlc-perso/amelioration_ 0.0.4.md` et réponses de l'administrateur du 13 décembre 2026. La présente checklist est évolutive : seul l'administrateur ajoute ou retire un objectif du périmètre.
 
 **Prêt pour la v0.0.4** : toutes les améliorations retenues sont mises en place, sauf modification du périmètre par l'administrateur. Les critères et validations applicables sont à préciser par lot ; une validation locale ne vaut pas validation Pi, et toute action terrain exige un accord distinct. Difficultés et ordre de réalisation ci-dessous sont provisoires ; la difficulté n'est pas la priorité.
 
 ## Difficulté faible — estimation initiale
 
-- [ ] **S1 — Version affichée** : afficher `v0.0.4` à côté de ServerCOM tout en haut de la page d'accueil. Les versions ServerCOM et Centrale sont distinctes et leur affichage est esthétique ; aucun changement de stratégie Git ou d'alignement automatique n'est demandé. Définir séparément la valeur à afficher pour Centrale.
-- [ ] **S2 — Adresses MAC** : afficher dans Network les adresses MAC des interfaces réseau ; expliciter une valeur indisponible plutôt que l'inventer.
-- [ ] **S3 — Carte Surface Plus** : l'activation Surface Plus fait apparaître la carte correspondante sur l'accueil ; sa désactivation la fait disparaître. Vérifier la persistance et le comportement existants.
-- [ ] **C1 — Événements agent avant connexion** : comprendre pourquoi cette section apparaît avant authentification, identifier les informations exposées et corriger le comportement nécessaire ; aucune conclusion de faille avant analyse.
+- [x] **S1 — Version affichée** : afficher `v0.0.4` à côté de ServerCOM tout en haut de la page d'accueil. Les versions ServerCOM et Centrale sont distinctes et leur affichage est esthétique ; aucun changement de stratégie Git ou d'alignement automatique n'est demandé. **Validé sur Pi** par l'administrateur : affichage ServerCOM confirmé. Définir séparément la valeur à afficher pour Centrale.
+- [x] **S2 — Adresses MAC** : afficher dans Network les adresses MAC des interfaces réseau ; expliciter une valeur indisponible plutôt que l'inventer. **Validé sur Pi** par l'administrateur pour l'affichage ; cas indisponible couvert localement.
+- [x] **S3 — Carte Surface Plus** : l'activation Surface Plus fait apparaître la carte correspondante sur l'accueil ; sa désactivation la fait disparaître. **Validé sur Pi** par l'administrateur après correctif `153311b` ; persistance et erreur de sauvegarde contrôlées localement, pas présentées comme rejouées sur Pi.
+- [ ] **C1 — Événements agent avant connexion** : comprendre pourquoi cette section apparaît avant authentification, identifier les informations exposées et corriger le comportement nécessaire ; aucune conclusion de faille avant analyse. **Implémenté et QA ciblée conforme localement**, pas de validation sur une Centrale déployée.
+
+Preuves : publication de `d7db022` puis correctif `153311b` sur `dev` ; revue indépendante locale `t_cacabbe8`, puis `t_521b079b` pour S3 ; empreinte CSS du Pi conforme au correctif, services actifs et disponibilité HTTP 200 ; recette visuelle rapportée par l'administrateur. La suite générale ServerCOM conserve 42 échecs à instruire, sans preuve comparative complète ; ces éléments ne certifient pas une non-régression globale.
 
 ## Difficulté moyenne — estimation initiale
 
