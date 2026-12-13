@@ -480,7 +480,10 @@ test("POST /bootstrap accepte rebootUrl optionnelle, reste compatible sans elle 
     bootstrapInstaller: {
       installBootstrap: async (input) => {
         calls.push(input);
-        return { schemaVersion: 1, revision: "b".repeat(64), configuration: { enabled: true, central: { baseUrl: URL_BASE }, device: null } };
+        return {
+          projection: { schemaVersion: 1, revision: "b".repeat(64), configuration: { enabled: true, central: { baseUrl: URL_BASE }, device: null } },
+          rebootChannelRequested: input.rebootUrl !== undefined,
+        };
       },
     },
     getActor: () => "operateur",
@@ -509,6 +512,8 @@ test("POST /bootstrap accepte rebootUrl optionnelle, reste compatible sans elle 
   assert.equal(withReboot.status, 201);
   assert.equal(withoutReboot.status, 201);
   assert.equal(invalid.status, 400);
+  assert.equal(JSON.parse(withReboot.body).rebootChannelRequested, true);
+  assert.equal(JSON.parse(withoutReboot.body).rebootChannelRequested, false);
   assert.deepEqual(calls, [
     { host: HOST, port: PORT, code: "mlc1.fixture", confirm: false, rebootUrl: "http://192.0.2.42:3000" },
     { host: HOST, port: PORT, code: "mlc1.fixture", confirm: false },

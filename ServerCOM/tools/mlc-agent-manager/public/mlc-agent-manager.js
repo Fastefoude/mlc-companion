@@ -232,9 +232,14 @@ async function installEnrollment(event) {
     const prefix = replaced.length > 0
       ? "Ancien état supprimé, nouvelle invitation installée"
       : "Invitation installée";
+    const rebootStatus = body.rebootChannelRequested === true
+      ? "Demande de canal reboot déposée dans l’invitation. La disponibilité du canal n’est pas confirmée par Centrale."
+      : body.rebootChannelRequested === false
+        ? "Aucun canal reboot n’a été demandé : aucune IPv4 externe n’était disponible. La disponibilité du canal n’est pas confirmée par Centrale."
+        : "État du canal reboot non disponible. La disponibilité du canal n’est pas confirmée par Centrale.";
     elements.enrollmentMessage.textContent = restarted
-      ? `${prefix}, agent activé et redémarré. Demande de canal reboot déposée ; vérifier sa disponibilité dans Centrale après l’enrôlement.`
-      : `${prefix} et agent activé. Demande de canal reboot déposée ; vérifier sa disponibilité dans Centrale après l’enrôlement. Redémarrage indisponible : redémarrer mlc-agent.service manuellement.`;
+      ? `${prefix}, agent activé et redémarré. ${rebootStatus} L’enrôlement se déroule maintenant.`
+      : `${prefix} et agent activé. ${rebootStatus} Redémarrage indisponible : redémarrer mlc-agent.service manuellement.`;
   } catch (_error) {
     elements.enrollmentMessage.textContent = "Service local indisponible : vérifier /etc/mlc-agent/agent.json et le helper privilégié.";
   } finally {

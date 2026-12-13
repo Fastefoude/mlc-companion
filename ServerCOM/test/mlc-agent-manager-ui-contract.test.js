@@ -40,7 +40,7 @@ test("UI bootstrap redémarre exactement une fois et affiche l échec de redéma
   const page = ui({ fetch: async (url) => {
     calls.push(url);
     if (url === "config") return json({ ok: true, projection });
-    if (url === "bootstrap") return json({ ok: true, projection });
+    if (url === "bootstrap") return json({ ok: true, projection, rebootChannelRequested: true });
     if (url === "agent/restart") return json({ ok: false }, false, 503);
     throw new Error("unexpected request");
   } });
@@ -48,7 +48,8 @@ test("UI bootstrap redémarre exactement une fois et affiche l échec de redéma
   await page.submitEnrollment();
   assert.equal(calls.filter((url) => url === "bootstrap").length, 1);
   assert.equal(calls.filter((url) => url === "agent/restart").length, 1);
-  assert.match(page.nodes.enrollmentMessage.textContent, /Demande de canal reboot déposée/);
+  assert.match(page.nodes.enrollmentMessage.textContent, /Demande de canal reboot déposée dans l’invitation/);
+  assert.match(page.nodes.enrollmentMessage.textContent, /n’est pas confirmée par Centrale/);
   assert.doesNotMatch(page.nodes.enrollmentMessage.textContent, /provisionné automatiquement/);
   assert.match(page.nodes.enrollmentMessage.textContent, /Redémarrage indisponible/);
 });
@@ -62,7 +63,7 @@ test("UI bootstrap laisse l'origine reboot à l'autorité serveur", async () => 
       bootstrapCount += 1;
       bodies.push(JSON.parse(init.body));
       if (bootstrapCount === 1) return json({ ok: false, error: { code: "MLC_AGENT_BOOTSTRAP_PRESENT" } }, false, 409);
-      return json({ ok: true, projection }, true, 201);
+      return json({ ok: true, projection, rebootChannelRequested: true }, true, 201);
     }
     if (url === "agent/restart") return json({ ok: true, restarted: true });
     throw new Error("unexpected request");
@@ -74,7 +75,8 @@ test("UI bootstrap laisse l'origine reboot à l'autorité serveur", async () => 
     { host: "192.0.2.1", port: 8443, code: "mlc1.fixture" },
     { host: "192.0.2.1", port: 8443, code: "mlc1.fixture", confirm: true },
   ]);
-  assert.match(page.nodes.enrollmentMessage.textContent, /Demande de canal reboot déposée/);
+  assert.equal(page.nodes.enrollmentMessage.textContent,
+    "Invitation installée, agent activé et redémarré. Demande de canal reboot déposée dans l’invitation. La disponibilité du canal n’est pas confirmée par Centrale. L’enrôlement se déroule maintenant.");
   assert.doesNotMatch(page.nodes.enrollmentMessage.textContent, /provisionné automatiquement/);
 });
 
@@ -105,7 +107,7 @@ test("UI remplacement : 409 invitation existante → confirmation détaillée �
         bootstrapCount += 1;
         bodies.push(JSON.parse(init.body));
         if (bootstrapCount === 1) return json({ ok: false, error: { code: "MLC_AGENT_BOOTSTRAP_PRESENT" } }, false, 409);
-        return json({ ok: true, projection, replaced: ["bootstrap"] }, true, 201);
+        return json({ ok: true, projection, replaced: ["bootstrap"], rebootChannelRequested: true }, true, 201);
       }
       if (url === "agent/restart") return json({ ok: true, restarted: true });
       throw new Error("unexpected request");
@@ -121,6 +123,20 @@ test("UI remplacement : 409 invitation existante → confirmation détaillée �
   assert.match(confirmations[0], /SUPPRIMERA/);
   assert.match(confirmations[0], /bootstrap\.json/);
   assert.match(page.nodes.enrollmentMessage.textContent, /Ancien état supprimé/);
+});
+
+test("UI bootstrap sans canal reboot ne prétend ni demande ni confirmation Centrale", async () => {
+  const page = ui({ fetch: async (url) => {
+    if (url === "config") return json({ ok: true, projection });
+    if (url === "bootstrap") return json({ ok: true, projection, rebootChannelRequested: false }, true, 201);
+    if (url === "agent/restart") return json({ ok: true, restarted: true });
+    throw new Error("unexpected request");
+  } });
+  await new Promise((resolve) => setImmediate(resolve));
+  await page.submitEnrollment();
+
+  assert.equal(page.nodes.enrollmentMessage.textContent,
+    "Invitation installée, agent activé et redémarré. Aucun canal reboot n’a été demandé : aucune IPv4 externe n’était disponible. La disponibilité du canal n’est pas confirmée par Centrale. L’enrôlement se déroule maintenant.");
 });
 
 test("UI remplacement : refus de la confirmation → aucun second POST, aucun redémarrage, état conservé", async () => {

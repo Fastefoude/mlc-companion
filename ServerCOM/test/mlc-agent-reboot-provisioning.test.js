@@ -18,9 +18,10 @@ test("l origine reboot est résolue au dépôt de l invitation, pas figée au d�
     interfaces: () => externalIpv4("192.168.1.67"),
   });
 
-  await installer.installBootstrap(ENROLLMENT);
+  const result = await installer.installBootstrap(ENROLLMENT);
 
   assert.deepEqual(calls, [{ ...ENROLLMENT, rebootUrl: "http://192.168.1.67:3000" }]);
+  assert.deepEqual(result, { projection: {}, rebootChannelRequested: true });
 });
 
 test("sans IPv4 externe au dépôt, l installateur ne prétend pas disposer d un canal reboot", async () => {
@@ -31,7 +32,8 @@ test("sans IPv4 externe au dépôt, l installateur ne prétend pas disposer d un
     interfaces: () => ({ lo: [{ family: "IPv4", internal: true, address: "127.0.0.1" }] }),
   });
 
-  await installer.installBootstrap(ENROLLMENT);
+  const result = await installer.installBootstrap(ENROLLMENT);
 
   assert.deepEqual(calls, [{ ...ENROLLMENT, rebootUrl: null }]);
+  assert.deepEqual(result, { projection: {}, rebootChannelRequested: false });
 });

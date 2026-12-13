@@ -27,7 +27,9 @@ function createRebootBootstrapInstaller({ client, httpPort, interfaces = os.netw
   }
   return Object.freeze({
     installBootstrap(input = {}) {
-      return client.installBootstrap({ ...input, rebootUrl: resolveRebootBaseUrl({ httpPort, interfaces: interfaces() }) });
+      const rebootUrl = resolveRebootBaseUrl({ httpPort, interfaces: interfaces() });
+      return Promise.resolve(client.installBootstrap({ ...input, rebootUrl }))
+        .then((result) => ({ ...result, rebootChannelRequested: rebootUrl !== null }));
     },
   });
 }

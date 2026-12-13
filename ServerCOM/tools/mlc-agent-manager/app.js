@@ -167,6 +167,9 @@ function createMlcAgentManagerApp({
       // ou l'enveloppe { projection, replaced }.
       const projection = result?.projection ?? result;
       const replaced = Array.isArray(result?.replaced) ? result.replaced : [];
+      const rebootChannelRequested = typeof result?.rebootChannelRequested === "boolean"
+        ? result.rebootChannelRequested
+        : undefined;
       try {
         // Aucun jeton, aucune CA et aucun contenu de code ne sont journalisés.
         // Le remplacement journalise la liste des éléments détruits.
@@ -189,7 +192,12 @@ function createMlcAgentManagerApp({
       } catch {
         // Le dépôt est déjà atomiquement publié : l'erreur d'émission reste expurgée.
       }
-      return response.status(201).json({ ok: true, projection, replaced });
+      return response.status(201).json({
+        ok: true,
+        projection,
+        replaced,
+        ...(rebootChannelRequested === undefined ? {} : { rebootChannelRequested }),
+      });
     } catch (error) {
       if (error?.code === "MLC_AGENT_BOOTSTRAP_PRESENT"
         || error?.code === "MLC_AGENT_ALREADY_ENROLLED"
