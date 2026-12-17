@@ -247,6 +247,11 @@ h2 {
   transition: transform 0.12s ease, border-color 0.16s ease, background 0.16s ease;
 }
 
+a.tool-card {
+  color: inherit;
+  text-decoration: none;
+}
+
 .tool-card-featured {
   grid-column: 1 / -1;
   min-height: 82px;

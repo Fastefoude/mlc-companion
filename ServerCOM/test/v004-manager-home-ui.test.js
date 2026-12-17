@@ -23,3 +23,22 @@ test("la carte Surface Plus suit le réglage persistant d activation", () => {
 test("la règle CSS masquant une carte outil prime sur son style de grille", () => {
   assert.match(stylesheet(), /\.tool-card\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;/);
 });
+
+test("la configuration regroupe ses cinq destinations protégées et les réglages de l accueil", () => {
+  const html = page();
+  const configuration = html.match(/<section class="section-block" aria-labelledby="configurationTitle">([\s\S]*?)<\/section>/);
+
+  assert.ok(configuration, "la section Configuration doit être présente");
+  assert.match(configuration[1], /<h2 id="configurationTitle">Configuration<\/h2>/);
+  for (const id of [
+    "openNetConfigBtn",
+    "openServerLogBtn",
+    "openSecurityBtn",
+    "openDisplayManagerBtn",
+    "openMlcAgentManagerBtn",
+  ]) {
+    assert.match(configuration[1], new RegExp(`id="${id}"`));
+  }
+  assert.match(configuration[1], /href="#homeSettings"/);
+  assert.match(html, /id="homeSettings"/);
+});
