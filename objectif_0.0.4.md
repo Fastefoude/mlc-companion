@@ -15,7 +15,7 @@ Preuves : publication de `d7db022` puis correctif `153311b` sur `dev` ; revue in
 
 ## Difficulté moyenne — estimation initiale
 
-- [ ] **S4 — Configuration regroupée** : créer une section Configuration donnant accès à Réseau, journaux, Sécurité, Display Manager, Agent MLC et aux réglages de l'accueil ; préserver les accès et protections existants.
+- [ ] **S4 — Menu Configuration à onglets** : l'accueil présente un bouton Configuration ouvrant un menu dédié, et non une section de six cartes directement sur l'accueil. Ce menu donne accès par onglets à Réseau, journaux, Display Manager, Agent MLC et réglages de l'accueil ; Sécurité reste accessible depuis ce menu avec son accès par code et ses protections existantes. Clarification administrateur : la réalisation `c35df13` ne répond pas à ce besoin et reste à corriger ; QA antérieure limitée au cahier des charges incomplet, S4 non validé.
 - [ ] **S5 — Alignement de sélection** : sélectionner plusieurs éléments de l'Éditeur (logos, boutons, titres) et les aligner horizontalement ou verticalement : haut, bas, centres, gauche et droite selon l'axe.
 - [ ] **S6 — Repères de canevas** : depuis l'inspecteur de positionnement, proposer des raccourcis de placement par le centre sur des fractions du canevas, notamment 1/2, 1/3 et 1/4, horizontalement et verticalement ; préciser les autres fractions après étude.
 - [ ] **S7 — Live Éditeur** : option activable dans sa configuration pour visualiser les feedbacks Companion dans l'Éditeur. Un clic pendant l'édition ne doit déclencher aucune action.

@@ -15,14 +15,18 @@ const settingsMsg = document.getElementById("settingsMsg");
 
 const openKioskBtn = document.getElementById("openKioskBtn");
 const openEditorBtn = document.getElementById("openEditorBtn");
-const openNetConfigBtn = document.getElementById("openNetConfigBtn");
+const openConfigurationBtn = document.getElementById("openConfigurationBtn");
+const configurationDialog = document.getElementById("configurationDialog");
+const configurationCloseBtn = document.getElementById("configurationCloseBtn");
+const configurationTabs = Array.from(document.querySelectorAll("[role=tab][data-configuration-tab]"));
+const configurationPanels = Array.from(document.querySelectorAll("[role=tabpanel][data-configuration-panel]"));
+const configurationSettingsPanel = document.getElementById("configurationSettingsPanel");
+const configurationSecurityBtn = document.getElementById("configurationSecurityBtn");
+const dashboardGrid = document.querySelector(".dashboard-grid");
+const homeSettings = document.getElementById("homeSettings");
 const openCompanionUiBtn = document.getElementById("openCompanionUiBtn");
 const openSurfacePlusBtn = document.getElementById("openSurfacePlusBtn");
-const openServerLogBtn = document.getElementById("openServerLogBtn");
 const openModuleManagerBtn = document.getElementById("openModuleManagerBtn");
-const openDisplayManagerBtn = document.getElementById("openDisplayManagerBtn");
-const openSecurityBtn = document.getElementById("openSecurityBtn");
-const openMlcAgentManagerBtn = document.getElementById("openMlcAgentManagerBtn");
 const surfacePlusAutostartInput = document.getElementById(
   "surfacePlusAutostartInput"
 );
@@ -108,11 +112,78 @@ if (openEditorBtn) {
   });
 }
 
-if (openNetConfigBtn) {
-  openNetConfigBtn.addEventListener("click", () => {
-    window.open("/network/network.html", "_blank", "noopener");
+function activateConfigurationTab(name, { focus = false } = {}) {
+  const selectedTab = configurationTabs.find((tab) => tab.dataset.configurationTab === name) || configurationTabs[0];
+  if (!selectedTab) return;
+
+  for (const tab of configurationTabs) {
+    const selected = tab === selectedTab;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+  }
+  for (const panel of configurationPanels) {
+    panel.hidden = panel.dataset.configurationPanel !== selectedTab.dataset.configurationTab;
+  }
+  if (selectedTab.dataset.configurationTab === "settings") moveHomeSettingsToConfiguration();
+  else moveHomeSettingsToDashboard();
+  if (focus) selectedTab.focus();
+}
+
+function moveHomeSettingsToConfiguration() {
+  if (homeSettings && configurationSettingsPanel) configurationSettingsPanel.append(homeSettings);
+}
+
+function moveHomeSettingsToDashboard() {
+  if (homeSettings && dashboardGrid) dashboardGrid.append(homeSettings);
+}
+
+function openConfiguration() {
+  if (!configurationDialog) return;
+  activateConfigurationTab("network");
+  if (!configurationDialog.open) configurationDialog.showModal();
+  if (location.hash !== "#configuration") history.replaceState(null, "", "#configuration");
+}
+
+function closeConfiguration() {
+  if (!configurationDialog?.open) return;
+  configurationDialog.close();
+}
+
+if (openConfigurationBtn) openConfigurationBtn.addEventListener("click", openConfiguration);
+if (configurationCloseBtn) configurationCloseBtn.addEventListener("click", closeConfiguration);
+if (configurationDialog) {
+  configurationDialog.addEventListener("close", () => {
+    moveHomeSettingsToDashboard();
+    if (location.hash === "#configuration") history.replaceState(null, "", location.pathname);
+    openConfigurationBtn?.focus();
+  });
+  configurationDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeConfiguration();
   });
 }
+for (const tab of configurationTabs) {
+  tab.addEventListener("click", () => activateConfigurationTab(tab.dataset.configurationTab));
+  tab.addEventListener("keydown", (event) => {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End", "Escape"].includes(event.key)) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeConfiguration();
+      return;
+    }
+    event.preventDefault();
+    const index = configurationTabs.indexOf(tab);
+    const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? configurationTabs.length - 1
+      : (index + (event.key === "ArrowRight" ? 1 : -1) + configurationTabs.length) % configurationTabs.length;
+    activateConfigurationTab(configurationTabs[nextIndex].dataset.configurationTab, { focus: true });
+  });
+}
+if (configurationSecurityBtn) {
+  configurationSecurityBtn.addEventListener("click", () => {
+    window.location.assign("/security/");
+  });
+}
+if (location.hash === "#configuration") openConfiguration();
 
 if (openCompanionUiBtn) {
   openCompanionUiBtn.addEventListener("click", () => {
@@ -127,33 +198,9 @@ if (openSurfacePlusBtn) {
   });
 }
 
-if (openServerLogBtn) {
-  openServerLogBtn.addEventListener("click", () => {
-    window.open("/server-log/", "_blank", "noopener");
-  });
-}
-
 if (openModuleManagerBtn) {
   openModuleManagerBtn.addEventListener("click", () => {
     window.open("/modules/", "_blank", "noopener");
-  });
-}
-
-if (openDisplayManagerBtn) {
-  openDisplayManagerBtn.addEventListener("click", () => {
-    window.open("/display/", "_blank", "noopener");
-  });
-}
-
-if (openSecurityBtn) {
-  openSecurityBtn.addEventListener("click", () => {
-    window.open("/security/", "_blank", "noopener");
-  });
-}
-
-if (openMlcAgentManagerBtn) {
-  openMlcAgentManagerBtn.addEventListener("click", () => {
-    window.open("/mlc-agent/", "_blank", "noopener");
   });
 }
 

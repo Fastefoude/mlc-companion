@@ -24,21 +24,13 @@ test("la règle CSS masquant une carte outil prime sur son style de grille", () 
   assert.match(stylesheet(), /\.tool-card\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;/);
 });
 
-test("la configuration regroupe ses cinq destinations protégées et les réglages de l accueil", () => {
+test("la configuration est accessible par un seul bouton et six onglets", () => {
   const html = page();
-  const configuration = html.match(/<section class="section-block" aria-labelledby="configurationTitle">([\s\S]*?)<\/section>/);
-
-  assert.ok(configuration, "la section Configuration doit être présente");
-  assert.match(configuration[1], /<h2 id="configurationTitle">Configuration<\/h2>/);
-  for (const id of [
-    "openNetConfigBtn",
-    "openServerLogBtn",
-    "openSecurityBtn",
-    "openDisplayManagerBtn",
-    "openMlcAgentManagerBtn",
-  ]) {
-    assert.match(configuration[1], new RegExp(`id="${id}"`));
+  assert.match(html, /id="openConfigurationBtn"/);
+  assert.doesNotMatch(html, /id="openNetConfigBtn"/);
+  assert.match(html, /<dialog[^>]+id="configurationDialog"/);
+  for (const id of ["network", "logs", "display", "agent", "settings", "security"]) {
+    assert.match(html, new RegExp(`id="configurationTab-${id}"[^>]+role="tab"`));
   }
-  assert.match(configuration[1], /href="#homeSettings"/);
   assert.match(html, /id="homeSettings"/);
 });

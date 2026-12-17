@@ -849,3 +849,36 @@ a.tool-card {
     transition-duration: 0.01ms !important;
   }
 }
+
+.configuration-dialog {
+  width: min(1180px, calc(100vw - 32px));
+  max-width: none;
+  height: min(860px, calc(100vh - 32px));
+  padding: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+}
+
+.configuration-dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
+.configuration-dialog-header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 16px; }
+.configuration-dialog-header p, .configuration-security-panel p { margin-top: 5px; color: var(--muted); font-size: 13px; }
+.configuration-close, .configuration-tabs button { border: 1px solid var(--border); background: var(--surface-3); color: var(--text); font: inherit; cursor: pointer; }
+.configuration-close { width: 36px; height: 36px; border-radius: 8px; font-size: 24px; line-height: 1; }
+.configuration-tabs { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 14px; padding-bottom: 4px; }
+.configuration-tabs button { flex: 0 0 auto; min-height: 38px; padding: 8px 11px; border-radius: 8px; font-size: 13px; }
+.configuration-tabs button[aria-selected="true"] { border-color: var(--blue); background: rgba(88, 166, 255, 0.16); }
+.configuration-tabs button:focus-visible, .configuration-close:focus-visible { outline: 3px solid rgba(88, 166, 255, 0.45); outline-offset: 2px; }
+.configuration-dialog [role="tabpanel"] { height: calc(100% - 104px); }
+.configuration-dialog iframe { width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.configuration-dialog #configurationSettingsPanel { overflow: auto; height: 100%; }
+.configuration-dialog #homeSettings { min-height: 100%; }
+.configuration-security-panel { max-width: 620px; padding: 22px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-3); }
+.configuration-security-panel .dangerBtn { margin-top: 18px; }
+
+@media (max-width: 640px) {
+  .configuration-dialog { width: 100vw; height: 100vh; padding: 14px; border-radius: 0; }
+  .configuration-dialog [role="tabpanel"] { height: calc(100% - 114px); }
+}

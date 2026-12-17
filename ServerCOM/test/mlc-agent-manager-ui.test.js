@@ -163,12 +163,15 @@ test("UI mlc-agent résout les API de configuration et d’enrôlement sous son 
   ]);
 });
 
-test("Manager référence l’outil mlc-agent via le préfixe proxyfié", () => {
+test("Manager rend l’Agent MLC accessible dans l’onglet Configuration via le préfixe proxyfié", () => {
   const managerDir = path.join(__dirname, "..", "tools", "manager");
   const html = fs.readFileSync(path.join(managerDir, "index.html"), "utf8");
   const script = fs.readFileSync(path.join(managerDir, "manager.js"), "utf8");
 
-  assert.match(html, /id="openMlcAgentManagerBtn"/);
-  assert.match(html, /Agent MLC/);
-  assert.match(script, /window\.open\("\/mlc-agent\/"/);
+  assert.match(html, /id="configurationTab-agent"[^>]+role="tab"[^>]+aria-controls="configurationPanel-agent"/);
+  assert.match(html, /id="configurationPanel-agent"[^>]+role="tabpanel"[^>]+aria-labelledby="configurationTab-agent"/);
+  assert.match(html, /<iframe title="Agent MLC" src="\/mlc-agent\/" loading="lazy"><\/iframe>/);
+  assert.match(script, /activateConfigurationTab\(tab\.dataset\.configurationTab\)/);
+  assert.doesNotMatch(html, /id="openMlcAgentManagerBtn"/);
+  assert.doesNotMatch(script, /window\.open\("\/mlc-agent\//);
 });
