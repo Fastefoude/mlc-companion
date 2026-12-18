@@ -6,6 +6,7 @@ export function createRenderer(deps) {
     getCurrentPage,
     getSelectedElement,
     getSelectedElementId,
+    getSelectedElementIds = () => [getSelectedElementId()],
     isLocked,
     getZoomLevel,
     getGridEnabled,
@@ -245,6 +246,7 @@ export function createRenderer(deps) {
   function renderPage() {
     const page = getCurrentPage();
     const selectedId = getSelectedElementId();
+    const selectedIds = new Set(getSelectedElementIds());
 
     // Fond
     pageEl.style.backgroundColor = page.backgroundColor || "#20252b";
@@ -292,7 +294,7 @@ export function createRenderer(deps) {
       btn.className = "button-elem";
       btn.dataset.id = el.id;
 
-      if (el.id === selectedId) btn.classList.add("selected");
+      if (selectedIds.has(el.id)) btn.classList.add("selected");
       if (isLocked(el.id)) btn.classList.add("locked");
 
       const style = el.style || {};
@@ -395,11 +397,8 @@ export function createRenderer(deps) {
         btn.style.boxShadow = "none";
       }
 
-      // click sélection (drag reste dans main.js)
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        selectElement(el.id);
-      });
+      // La sélection est gérée au mousedown par le contrôleur de glisser-déposer.
+      // Aucun handler click : un Ctrl-clic ne doit pas annuler la multi-sélection.
 
       pageEl.appendChild(btn);
     });

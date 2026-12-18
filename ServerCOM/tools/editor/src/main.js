@@ -14,7 +14,7 @@ import { createGridZoomController } from "./gridZoom.js";
 import { createAutosaveController } from "./autosave.js";
 import { createAssetsGallery } from "./assetsGallery.js";
 import { normalizeCompanionViewport } from "./companionViewport.js";
-import { createFractionShortcutHandler } from "./layout.js";
+import { createFractionShortcutHandler, alignElements } from "./layout.js";
 import { createEditorLiveFeedbackReceiver, normalizeEditorLiveFeedback } from "./editorLiveFeedback.js";
 
 const SATKEY_MIN = 0;
@@ -133,6 +133,7 @@ const {
   assetGalleryUploadBtn,
   assetGalleryRefreshBtn,
   assetGallerySearchInput,
+  alignmentButtons,
   fractionButtons,
   editorLiveFeedbackEnabledInput,
   editorLiveFeedbackStatus,
@@ -154,7 +155,8 @@ const renderer = createRenderer({
   getCurrentPage,
   getSelectedElement: () => selection.getSelectedElement(),
   getSelectedElementId: () => selection.getSelectedElementId(),
-  selectElement: (id) => selection.selectElement(id),
+  getSelectedElementIds: () => selection.getSelectedElementIds(),
+  selectElement: (id, options) => selection.selectElement(id, options),
   isLocked: (id) => lockedButtons.has(id),
   getZoomLevel: () => zoomLevel,
   getGridEnabled: () => gridEnabled,
@@ -282,7 +284,7 @@ const drag = createDragController({
   getGridEnabled: () => gridEnabled,
   getGridSize: () => gridSize,
   getGridLineWidth: () => gridLineWidth,
-  onSelect: (id) => selection.selectElementNoRender(id),
+  onSelect: (id, options) => selection.selectElementNoRender(id, options),
   onBeforeDrag: () => history.push(),
   onDuringDrag: (id, el) => {
     // update visuelle légère (pas de render complet pendant mousemove)
@@ -776,6 +778,16 @@ editorLiveFeedbackEnabledInput?.addEventListener("change", () => {
   setEditorLiveFeedbackEnabled(editorLiveFeedbackEnabledInput.checked);
   markProjectChanged();
 });
+
+alignmentButtons?.forEach((button) => button.addEventListener("click", () => {
+  const selectedIds = selection.getSelectedElementIds();
+  if (selectedIds.length < 2) return;
+  history.push();
+  if (alignElements(getCurrentPage().elements, selectedIds, button.dataset.align)) {
+    markProjectChanged();
+    renderAll();
+  }
+}));
 
 addButtonBtn.addEventListener("click", () => elementsFactory.addButton());
 addTitleBtn.addEventListener("click", () => elementsFactory.addTitle());

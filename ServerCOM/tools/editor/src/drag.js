@@ -35,6 +35,10 @@ export function createDragController(deps) {
     const el = page.elements.find((x) => x.id === id);
     if (!el) return;
 
+    if (e.ctrlKey || e.metaKey) {
+      onSelect?.(id, { toggle: true });
+      return;
+    }
     onSelect?.(id);
 
     if (isLocked?.(id)) return;

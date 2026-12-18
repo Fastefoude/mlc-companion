@@ -92,6 +92,7 @@ export function getDom() {
     assetGalleryUploadBtn: $("assetGalleryUploadBtn"),
     assetGalleryRefreshBtn: $("assetGalleryRefreshBtn"),
     assetGallerySearchInput: $("assetGallerySearch"),
+    alignmentButtons: document.querySelectorAll("[data-align]"),
     fractionButtons: document.querySelectorAll("[data-fraction-axis]"),
     editorLiveFeedbackEnabledInput: $("editorLiveFeedbackEnabled"),
     editorLiveFeedbackStatus: $("editorLiveFeedbackStatus"),
