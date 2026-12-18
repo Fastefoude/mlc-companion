@@ -8,31 +8,104 @@ const ALIGNMENT_MODES = new Set([
   "center-horizontal",
 ]);
 
-export function alignElements(elements, ids, mode) {
-  if (!ALIGNMENT_MODES.has(mode)) return false;
+export const SPACING_MIN = 0;
+export const SPACING_MAX = 200;
+
+function coordinate(element, axis) {
+  return element[axis] || 0;
+}
+
+function size(element, axis) {
+  return axis === "x" ? (element.width || 0) : (element.height || 0);
+}
+
+function alignmentAxis(mode) {
+  return ["top", "bottom", "center-vertical"].includes(mode) ? "y" : "x";
+}
+
+function compareSpatially(axis) {
+  const otherAxis = axis === "x" ? "y" : "x";
+  return (a, b) => (
+    coordinate(a, axis) - coordinate(b, axis)
+    || coordinate(a, otherAxis) - coordinate(b, otherAxis)
+    || String(a.id).localeCompare(String(b.id))
+  );
+}
+
+function validSpacingOptions(options) {
+  if (!options?.enabled) return true;
+  return Number.isInteger(options.distance)
+    && options.distance >= SPACING_MIN
+    && options.distance <= SPACING_MAX
+    && Number.isFinite(options.page?.baseWidth)
+    && options.page.baseWidth > 0
+    && Number.isFinite(options.page?.baseHeight)
+    && options.page.baseHeight > 0;
+}
+
+function planAlignment(elements, ids, mode, options = {}) {
+  if (!ALIGNMENT_MODES.has(mode) || !validSpacingOptions(options)) return null;
   const selectedIds = new Set(ids || []);
   const targets = (elements || []).filter((element) => selectedIds.has(element.id));
-  if (targets.length < 2) return false;
+  if (targets.length < 2) return null;
+
+  const axis = alignmentAxis(mode);
+  const distributionAxis = axis === "x" ? "y" : "x";
+  const positions = new Map();
+  const setAxis = (element, value) => {
+    const prior = positions.get(element) || {};
+    positions.set(element, { ...prior, [axis]: value });
+  };
 
   if (mode === "top") {
-    const reference = Math.min(...targets.map((element) => element.y || 0));
-    targets.forEach((element) => { element.y = reference; });
+    const reference = Math.min(...targets.map((element) => coordinate(element, "y")));
+    targets.forEach((element) => setAxis(element, reference));
   } else if (mode === "bottom") {
-    const reference = Math.max(...targets.map((element) => (element.y || 0) + (element.height || 0)));
-    targets.forEach((element) => { element.y = reference - (element.height || 0); });
+    const reference = Math.max(...targets.map((element) => coordinate(element, "y") + size(element, "y")));
+    targets.forEach((element) => setAxis(element, reference - size(element, "y")));
   } else if (mode === "center-vertical") {
-    const reference = targets.reduce((sum, element) => sum + (element.y || 0) + (element.height || 0) / 2, 0) / targets.length;
-    targets.forEach((element) => { element.y = Math.round(reference - (element.height || 0) / 2); });
+    const reference = targets.reduce((sum, element) => sum + coordinate(element, "y") + size(element, "y") / 2, 0) / targets.length;
+    targets.forEach((element) => setAxis(element, Math.round(reference - size(element, "y") / 2)));
   } else if (mode === "left") {
-    const reference = Math.min(...targets.map((element) => element.x || 0));
-    targets.forEach((element) => { element.x = reference; });
+    const reference = Math.min(...targets.map((element) => coordinate(element, "x")));
+    targets.forEach((element) => setAxis(element, reference));
   } else if (mode === "right") {
-    const reference = Math.max(...targets.map((element) => (element.x || 0) + (element.width || 0)));
-    targets.forEach((element) => { element.x = reference - (element.width || 0); });
+    const reference = Math.max(...targets.map((element) => coordinate(element, "x") + size(element, "x")));
+    targets.forEach((element) => setAxis(element, reference - size(element, "x")));
   } else if (mode === "center-horizontal") {
-    const reference = targets.reduce((sum, element) => sum + (element.x || 0) + (element.width || 0) / 2, 0) / targets.length;
-    targets.forEach((element) => { element.x = Math.round(reference - (element.width || 0) / 2); });
+    const reference = targets.reduce((sum, element) => sum + coordinate(element, "x") + size(element, "x") / 2, 0) / targets.length;
+    targets.forEach((element) => setAxis(element, Math.round(reference - size(element, "x") / 2)));
   }
+
+  if (options.enabled) {
+    const ordered = [...targets].sort(compareSpatially(distributionAxis));
+    let next = coordinate(ordered[0], distributionAxis);
+    ordered.forEach((element) => {
+      const prior = positions.get(element);
+      positions.set(element, { ...prior, [distributionAxis]: next });
+      next += size(element, distributionAxis) + options.distance;
+    });
+
+    const canvasSize = distributionAxis === "x" ? options.page.baseWidth : options.page.baseHeight;
+    if (ordered.some((element) => {
+      const position = positions.get(element)[distributionAxis];
+      return position < 0 || position + size(element, distributionAxis) > canvasSize;
+    })) return null;
+  }
+
+  return positions;
+}
+
+export function canAlignElements(elements, ids, mode, options = {}) {
+  return planAlignment(elements, ids, mode, options) !== null;
+}
+
+export function alignElements(elements, ids, mode, options = {}) {
+  const positions = planAlignment(elements, ids, mode, options);
+  if (!positions) return false;
+  positions.forEach((position, element) => {
+    Object.assign(element, position);
+  });
   return true;
 }
 

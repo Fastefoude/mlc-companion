@@ -14,7 +14,8 @@ import { createGridZoomController } from "./gridZoom.js";
 import { createAutosaveController } from "./autosave.js";
 import { createAssetsGallery } from "./assetsGallery.js";
 import { normalizeCompanionViewport } from "./companionViewport.js";
-import { createFractionShortcutHandler, alignElements } from "./layout.js";
+import { createFractionShortcutHandler } from "./layout.js";
+import { alignElements, canAlignElements } from "./layout.js";
 import { createEditorLiveFeedbackReceiver, normalizeEditorLiveFeedback } from "./editorLiveFeedback.js";
 
 const SATKEY_MIN = 0;
@@ -134,6 +135,9 @@ const {
   assetGalleryRefreshBtn,
   assetGallerySearchInput,
   alignmentButtons,
+  alignmentSpacingEnabledInput,
+  alignmentSpacingDistanceInput,
+  alignmentSpacingValue,
   fractionButtons,
   editorLiveFeedbackEnabledInput,
   editorLiveFeedbackStatus,
@@ -779,11 +783,30 @@ editorLiveFeedbackEnabledInput?.addEventListener("change", () => {
   markProjectChanged();
 });
 
+function updateAlignmentSpacingValue() {
+  if (!alignmentSpacingDistanceInput || !alignmentSpacingValue) return;
+  alignmentSpacingValue.textContent = `${alignmentSpacingDistanceInput.value} px`;
+}
+
+alignmentSpacingDistanceInput?.addEventListener("input", updateAlignmentSpacingValue);
+updateAlignmentSpacingValue();
+
 alignmentButtons?.forEach((button) => button.addEventListener("click", () => {
   const selectedIds = selection.getSelectedElementIds();
   if (selectedIds.length < 2) return;
+  const spacing = {
+    enabled: alignmentSpacingEnabledInput?.checked === true,
+    distance: Number(alignmentSpacingDistanceInput?.value),
+    page: getCurrentPage(),
+  };
+  if (!canAlignElements(getCurrentPage().elements, selectedIds, button.dataset.align, spacing)) {
+    if (spacing.enabled) {
+      alert("Espacement impossible : réduisez l’espacement ou déplacez la sélection dans le canevas.");
+    }
+    return;
+  }
   history.push();
-  if (alignElements(getCurrentPage().elements, selectedIds, button.dataset.align)) {
+  if (alignElements(getCurrentPage().elements, selectedIds, button.dataset.align, spacing)) {
     markProjectChanged();
     renderAll();
   }
