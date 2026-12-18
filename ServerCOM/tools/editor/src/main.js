@@ -14,6 +14,7 @@ import { createGridZoomController } from "./gridZoom.js";
 import { createAutosaveController } from "./autosave.js";
 import { createAssetsGallery } from "./assetsGallery.js";
 import { normalizeCompanionViewport } from "./companionViewport.js";
+import { createFractionShortcutHandler } from "./layout.js";
 
 const SATKEY_MIN = 0;
 
@@ -128,6 +129,7 @@ const {
   assetGalleryUploadBtn,
   assetGalleryRefreshBtn,
   assetGallerySearchInput,
+  fractionButtons,
   inspectorPanel,
   inspectorToggle,
 } = dom;
@@ -254,6 +256,14 @@ function pushPersistentHistory() {
 function markProjectChanged() {
   autosave?.markChanged();
 }
+
+const fractionShortcut = createFractionShortcutHandler({
+  getSelectedElement: () => selection.getSelectedElement(),
+  getCurrentPage,
+  pushHistory: () => history.push(),
+  markProjectChanged,
+  renderAll,
+});
 
 const drag = createDragController({
   pageEl,
@@ -734,6 +744,10 @@ function hexToRgba(hex, alpha = 1) {
 
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
+
+fractionButtons?.forEach((button) => button.addEventListener("click", () => {
+  fractionShortcut({ axis: button.dataset.fractionAxis, fraction: button.dataset.fraction });
+}));
 
 duplicateButtonBtn.addEventListener("click", () => {
   selection.duplicateSelectedElement();

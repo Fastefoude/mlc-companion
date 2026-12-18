@@ -92,6 +92,7 @@ export function getDom() {
     assetGalleryUploadBtn: $("assetGalleryUploadBtn"),
     assetGalleryRefreshBtn: $("assetGalleryRefreshBtn"),
     assetGallerySearchInput: $("assetGallerySearch"),
+    fractionButtons: document.querySelectorAll("[data-fraction-axis]"),
     inspectorPanel: $("inspectorPanel"),
     inspectorToggle: $("inspectorToggle"),
   };
