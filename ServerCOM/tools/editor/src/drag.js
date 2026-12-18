@@ -45,9 +45,19 @@ export function createDragController(deps) {
 
     onBeforeDrag?.();
 
+    const startW = el.width || 200;
+    const startH = el.height || 100;
     const rect = node.getBoundingClientRect();
+    const renderedW = rect.width ?? rect.right - rect.left;
+    const renderedH = rect.height ?? rect.bottom - rect.top;
+    // The corner affordance is 12 logical pixels. Convert it to the node's
+    // actual rendered dimensions so a scaled page does not turn its body into
+    // a resize zone.
+    const resizeZoneW = Math.min(renderedW, 12 * (renderedW / startW));
+    const resizeZoneH = Math.min(renderedH, 12 * (renderedH / startH));
     const isResizeZone =
-      e.clientX > rect.right - 12 && e.clientY > rect.bottom - 12;
+      e.clientX > rect.right - resizeZoneW &&
+      e.clientY > rect.bottom - resizeZoneH;
 
     dragState = {
       id,
@@ -56,8 +66,8 @@ export function createDragController(deps) {
       startMouseY: e.clientY,
       startX: el.x || 0,
       startY: el.y || 0,
-      startW: el.width || 200,
-      startH: el.height || 100,
+      startW,
+      startH,
     };
 
     document.addEventListener("mousemove", onMouseMove);
