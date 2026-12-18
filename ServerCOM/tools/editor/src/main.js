@@ -15,6 +15,7 @@ import { createAutosaveController } from "./autosave.js";
 import { createAssetsGallery } from "./assetsGallery.js";
 import { normalizeCompanionViewport } from "./companionViewport.js";
 import { createFractionShortcutHandler } from "./layout.js";
+import { createEditorLiveFeedbackReceiver, normalizeEditorLiveFeedback } from "./editorLiveFeedback.js";
 
 const SATKEY_MIN = 0;
 
@@ -37,6 +38,9 @@ const ZOOM_STEP = 0.1;
 
 let pageScale = 1;
 let autosave = null;
+const liveFeedbackByKey = new Map();
+let liveFeedbackConnected = false;
+let liveFeedbackReceiver = null;
 
 const dom = getDom();
 const {
@@ -130,6 +134,8 @@ const {
   assetGalleryRefreshBtn,
   assetGallerySearchInput,
   fractionButtons,
+  editorLiveFeedbackEnabledInput,
+  editorLiveFeedbackStatus,
   inspectorPanel,
   inspectorToggle,
 } = dom;
@@ -157,6 +163,7 @@ const renderer = createRenderer({
   getGridColor: () => gridColor,
   getSatKeyMax,
   clampSatKey,
+  getEditorLiveFeedback: (satKey) => state.editorLiveFeedback?.enabled === true ? liveFeedbackByKey.get(satKey) || null : null,
 
   // setters / actions
   setPageScale: (v) => (pageScale = v),
@@ -334,6 +341,7 @@ const projectIO = createProjectIO({
   // autosave / dirty state
   onAfterImportSuccess: () => markProjectChanged(),
   onAfterExportSuccess: () => autosave?.markSaved({ clear: true }),
+  onAfterLoad: () => reconcileEditorLiveFeedback(),
 });
 
 const assetsGallery = createAssetsGallery({
@@ -591,6 +599,7 @@ function getSerializableProject() {
       state.keyStateKey >= 0
         ? state.keyStateKey
         : 0,
+    editorLiveFeedback: normalizeEditorLiveFeedback(state.editorLiveFeedback),
     pages: pages.map((p, idx) => normalizePage(p, idx)),
     currentPageId: state.currentPageId || state.page?.id || "",
   };
@@ -713,6 +722,61 @@ function normalizePage(jsonPage, idx = 0) {
   };
 }
 
+function updateLiveFeedbackStatus() {
+  if (!editorLiveFeedbackStatus) return;
+  if (!state.editorLiveFeedback?.enabled) {
+    editorLiveFeedbackStatus.textContent = "Désactivé. Les clics Éditeur restent sans action.";
+  } else {
+    editorLiveFeedbackStatus.textContent = liveFeedbackConnected
+      ? "Feedbacks Companion en lecture seule."
+      : "Companion hors ligne : derniers feedbacks non appliqués.";
+  }
+}
+
+function setEditorLiveFeedbackEnabled(enabled) {
+  state.editorLiveFeedback = enabled ? { enabled: true } : undefined;
+  liveFeedbackReceiver?.stop();
+  liveFeedbackReceiver = null;
+  liveFeedbackByKey.clear();
+  liveFeedbackConnected = false;
+  if (enabled) {
+    liveFeedbackReceiver = createEditorLiveFeedbackReceiver({
+      createWebSocket: () => new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`),
+      onState: (message) => {
+        liveFeedbackByKey.set(message.key, message);
+        renderAll();
+      },
+      onStatus: ({ connected }) => {
+        liveFeedbackConnected = connected;
+        updateLiveFeedbackStatus();
+      },
+    });
+    liveFeedbackReceiver.start();
+  }
+  updateLiveFeedbackStatus();
+  renderAll();
+}
+
+function reconcileEditorLiveFeedback() {
+  const enabled = state.editorLiveFeedback?.enabled === true;
+  if (editorLiveFeedbackEnabledInput) editorLiveFeedbackEnabledInput.checked = enabled;
+  if (enabled && !liveFeedbackReceiver) {
+    setEditorLiveFeedbackEnabled(true);
+    return;
+  }
+  if (!enabled && liveFeedbackReceiver) {
+    setEditorLiveFeedbackEnabled(false);
+    return;
+  }
+  updateLiveFeedbackStatus();
+}
+
+editorLiveFeedbackEnabledInput?.addEventListener("change", () => {
+  history.push();
+  setEditorLiveFeedbackEnabled(editorLiveFeedbackEnabledInput.checked);
+  markProjectChanged();
+});
+
 addButtonBtn.addEventListener("click", () => elementsFactory.addButton());
 addTitleBtn.addEventListener("click", () => elementsFactory.addTitle());
 addLogoBtn.addEventListener("click", () => elementsFactory.addLogo());
@@ -794,6 +858,7 @@ function init() {
   pageBindings.mount();
   elementBindings.mount();
   gridZoom.mount();
+  reconcileEditorLiveFeedback();
   renderAll();
   drag.mount();
   autosave.mount();

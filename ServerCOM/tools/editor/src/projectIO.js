@@ -1,4 +1,5 @@
 import { normalizeAssetPath } from "./utils.js";
+import { normalizeEditorLiveFeedback } from "./editorLiveFeedback.js";
 
 export function normalizeAssetsInProject(json) {
   // pages (nouveau + ancien format)
@@ -53,6 +54,7 @@ export function createProjectIO(deps) {
     // autosave / dirty state hooks
     onAfterImportSuccess,
     onAfterExportSuccess,
+    onAfterLoad,
   } = deps;
 
   async function importFromJsonObject(
@@ -104,6 +106,7 @@ export function createProjectIO(deps) {
           json.keyStateKey >= 0
             ? json.keyStateKey
             : 0,
+        editorLiveFeedback: normalizeEditorLiveFeedback(json.editorLiveFeedback),
         page: currentPage,
         pages,
         currentPageId: currentPage.id,
@@ -111,6 +114,7 @@ export function createProjectIO(deps) {
 
       clearSelectionAndLocksAndZoom();
       renderAll();
+      onAfterLoad?.();
 
       if (notifyAutosave) onAfterImportSuccess?.();
       if (successMsg) alert(successMsg);
@@ -192,6 +196,7 @@ export function createProjectIO(deps) {
             s.keyStateKey >= 0
               ? s.keyStateKey
               : 0,
+          editorLiveFeedback: normalizeEditorLiveFeedback(s.editorLiveFeedback),
           pages: (Array.isArray(s.pages) ? s.pages : [s.page]).map((p, idx) =>
             normalizePage(p, idx)
           ),
@@ -234,6 +239,7 @@ export function createProjectIO(deps) {
             s.keyStateKey >= 0
               ? s.keyStateKey
               : 0,
+          editorLiveFeedback: normalizeEditorLiveFeedback(s.editorLiveFeedback),
           pages: (Array.isArray(s.pages) ? s.pages : [s.page]).map((p, idx) =>
             normalizePage(p, idx)
           ),

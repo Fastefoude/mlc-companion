@@ -14,6 +14,7 @@ export function createRenderer(deps) {
     getGridColor,
     getSatKeyMax,
     clampSatKey,
+    getEditorLiveFeedback = () => null,
 
     // setters / actions
     setPageScale,
@@ -340,7 +341,13 @@ export function createRenderer(deps) {
         }
 
         btn.style.color = style.textColor || "#ffffff";
-        btn.textContent = el.label || (type === "label" ? "Titre" : "");
+        const liveFeedback = type === "button" ? getEditorLiveFeedback(el.satKey) : null;
+        if (liveFeedback?.color) btn.style.background = String(liveFeedback.color);
+        if (liveFeedback?.textColor) btn.style.color = String(liveFeedback.textColor);
+        if (liveFeedback?.textBase64) {
+          try { btn.textContent = atob(liveFeedback.textBase64); } catch { btn.textContent = liveFeedback.textBase64; }
+        }
+        btn.textContent = btn.textContent || el.label || (type === "label" ? "Titre" : "");
         if (type === "button" && el.companionViewport?.enabled === true) {
           const badge = document.createElement("span");
           badge.textContent = "LIVE COMPANION";

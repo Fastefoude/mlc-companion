@@ -93,6 +93,8 @@ export function getDom() {
     assetGalleryRefreshBtn: $("assetGalleryRefreshBtn"),
     assetGallerySearchInput: $("assetGallerySearch"),
     fractionButtons: document.querySelectorAll("[data-fraction-axis]"),
+    editorLiveFeedbackEnabledInput: $("editorLiveFeedbackEnabled"),
+    editorLiveFeedbackStatus: $("editorLiveFeedbackStatus"),
     inspectorPanel: $("inspectorPanel"),
     inspectorToggle: $("inspectorToggle"),
   };

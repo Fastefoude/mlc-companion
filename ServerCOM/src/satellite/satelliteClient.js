@@ -62,7 +62,7 @@ function createKeyStateFromArgs(args, viewportKeys) {
     color: args.COLOR || null,
     textColor: args.TEXTCOLOR || null,
     textBase64: args.TEXT || null,
-    pressed: args.PRESSED === "true",
+    pressed: args.PRESSED === "1" || args.PRESSED === "true",
     bitmapDataUrl,
     bitmapFormat: bitmapDataUrl ? "webp" : null,
     bitmapFresh: bitmapDataUrl !== null,
