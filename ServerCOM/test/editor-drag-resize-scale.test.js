@@ -27,9 +27,20 @@ function createHarness({ scale, startX = 100, startY = 200, width = 200, height 
 
 function startDrag(harness, point) {
   harness.pageListeners.get("mousedown")({
-    target: { closest: () => harness.node }, clientX: point.x, clientY: point.y,
+    target: createTarget(harness), clientX: point.x, clientY: point.y,
     preventDefault() {}, stopPropagation() {},
   });
+}
+
+function createTarget(harness, isResizeHandle = false) {
+  const handle = {
+    closest(selector) {
+      if (selector === ".resize-handle") return isResizeHandle ? handle : null;
+      if (selector === ".button-elem") return harness.node;
+      return null;
+    },
+  };
+  return handle;
 }
 
 function move(harness, point) {
@@ -56,8 +67,39 @@ test("resize hit zone follows the rendered scale: body moves while visible corne
     assert.deepEqual(harness.page.elements[0], { id: "item", x: 120, y: 220, width: 200, height: 100 });
 
     // A point inside the displayed corner remains a resize gesture.
-    startDrag(harness, { x: harness.rect.right - 2, y: harness.rect.bottom - 2 });
+    harness.pageListeners.get("mousedown")({
+      target: createTarget(harness, true), clientX: harness.rect.right - 2, clientY: harness.rect.bottom - 2,
+      preventDefault() {}, stopPropagation() {},
+    });
     move(harness, { x: harness.rect.right + 3, y: harness.rect.bottom + 3 });
     assert.deepEqual(harness.page.elements[0], { id: "item", x: 120, y: 220, width: 220, height: 120 });
+  } finally { harness.restore(); }
+});
+
+test("a body drag remains a move even in the visual resize corner", async () => {
+  const { createDragController } = await loadDrag();
+  const harness = createHarness({ scale: 0.60, startX: 60, startY: 160, width: 220, height: 140 });
+  try {
+    const controller = createDragController({
+      pageEl: harness.pageEl, canvasWrapper: {}, getCurrentPage: () => harness.page,
+      getPageScale: () => 0.60, isLocked: () => false, snapToGrid: (value) => value,
+      getGridEnabled: () => false, getGridSize: () => 20, onSelect: () => {},
+      onBeforeDrag: () => {}, onDragEnd: () => {},
+    });
+    controller.mount();
+
+    const bodyTarget = createTarget(harness);
+    harness.pageListeners.get("mousedown")({
+      target: bodyTarget,
+      clientX: harness.rect.right - 2,
+      clientY: harness.rect.bottom - 2,
+      preventDefault() {},
+      stopPropagation() {},
+    });
+    move(harness, { x: harness.rect.right + 4, y: harness.rect.bottom + 4 });
+
+    assert.deepEqual(harness.page.elements[0], {
+      id: "item", x: 70, y: 170, width: 220, height: 140,
+    });
   } finally { harness.restore(); }
 });

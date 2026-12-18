@@ -397,6 +397,11 @@ export function createRenderer(deps) {
         btn.style.boxShadow = "none";
       }
 
+      const resizeHandle = document.createElement("span");
+      resizeHandle.className = "resize-handle";
+      resizeHandle.setAttribute("aria-hidden", "true");
+      btn.appendChild(resizeHandle);
+
       // La sélection est gérée au mousedown par le contrôleur de glisser-déposer.
       // Aucun handler click : un Ctrl-clic ne doit pas annuler la multi-sélection.
 
@@ -629,4 +634,3 @@ export function createRenderer(deps) {
     applyGridStyles,
   };
 }
-
