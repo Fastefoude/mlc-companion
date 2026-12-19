@@ -49,7 +49,8 @@ param(
   [switch]$PrepareOnly,
   [switch]$DryRun,
   [string]$DockerExe = 'docker',
-  [string]$NpmExe = 'npm'
+  [string]$NpmExe = 'npm',
+  [scriptblock]$PortProbe = { param($port) Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue }
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +58,7 @@ $ErrorActionPreference = 'Stop'
 # d'encodages. En console, ne rien toucher : la page de codes locale est correcte.
 if ([Console]::IsOutputRedirected) { try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { } }
 $script:PostgresStarted = $false
+$script:InfluxStarted = $false
 
 function Write-Step([string]$Message) { Write-Host "[mlc-centrale] $Message" }
 function Write-Failure([string]$Message) {
@@ -66,6 +68,7 @@ function Write-Failure([string]$Message) {
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $ComposeFile = Join-Path $RepoRoot 'deploy\docker\compose.yaml'
+$InfluxComposeFile = Join-Path $RepoRoot 'deploy\docker\compose.influx.yaml'
 $TlsKeys = @(
   'MLC_HTTPS_SERVER_CERTIFICATE_FILE',
   'MLC_HTTPS_SERVER_PRIVATE_KEY_FILE',
@@ -101,6 +104,12 @@ foreach ($required in @('MLC_DATABASE_URL', 'MLC_OPERATOR_CREDENTIALS_FILE', 'ML
 if (-not (Test-Path -LiteralPath $ComposeFile -PathType Leaf)) {
   Write-Failure "compose PostgreSQL absent: $ComposeFile"
 }
+$InfluxReferenceKeys = @('MLC_INFLUX_ADMIN_PASSWORD_FILE', 'MLC_INFLUX_EVENTS_TOKEN_FILE')
+$InfluxMissingKeys = @($InfluxReferenceKeys | Where-Object { -not $Settings.ContainsKey($_) -or [string]::IsNullOrWhiteSpace($Settings[$_]) })
+$InfluxConfigured = $InfluxMissingKeys.Count -eq 0
+if ($InfluxConfigured -and -not (Test-Path -LiteralPath $InfluxComposeFile -PathType Leaf)) {
+  Write-Failure "compose InfluxDB absent: $InfluxComposeFile"
+}
 
 # --- Préflight : exposition réseau ------------------------------------------
 if ($LoopbackHosts -notcontains $ListenHost) {
@@ -117,6 +126,11 @@ Write-Step "dépôt          : $RepoRoot"
 Write-Step "environnement  : $EnvFullPath (valeurs non affichées)"
 Write-Step "écoute          : ${Protocol}://${ListenHost}:${Port}"
 Write-Step "postgres       : docker compose up -d postgres  ($ComposeFile)"
+if ($InfluxConfigured) {
+  Write-Step 'InfluxDB       : tentative séparée après PostgreSQL ; état conteneur contrôlé, API non vérifiée'
+} else {
+  Write-Step "InfluxDB       : mode dégradé - InfluxDB non démarré ; références absentes ou incomplètes: $($InfluxMissingKeys -join ', ')"
+}
 Write-Step "migrations     : npm run db:migrate"
 if ($PrepareOnly) {
   Write-Step "serveur        : NON lancé (-PrepareOnly) ; PostgreSQL laissé actif"
@@ -135,14 +149,24 @@ if ($DryRun) {
 }
 
 # --- Fonctions ----------------------------------------------------------------
-function Invoke-Compose([string[]]$Arguments) {
+function Invoke-Compose([switch]$WithInflux, [string[]]$Arguments) {
   $previous = $env:MLC_POSTGRES_PASSWORD_FILE
+  $previousInfluxAdmin = $env:MLC_INFLUX_ADMIN_PASSWORD_FILE
+  $previousInfluxToken = $env:MLC_INFLUX_EVENTS_TOKEN_FILE
   $env:MLC_POSTGRES_PASSWORD_FILE = $Settings['MLC_POSTGRES_PASSWORD_FILE']
   try {
-    & $DockerExe compose -f $ComposeFile @Arguments
+    $composeArguments = @('compose', '-f', $ComposeFile)
+    if ($WithInflux) {
+      $env:MLC_INFLUX_ADMIN_PASSWORD_FILE = $Settings['MLC_INFLUX_ADMIN_PASSWORD_FILE']
+      $env:MLC_INFLUX_EVENTS_TOKEN_FILE = $Settings['MLC_INFLUX_EVENTS_TOKEN_FILE']
+      $composeArguments += @('-f', $InfluxComposeFile)
+    }
+    & $DockerExe @composeArguments @Arguments
     if ($LASTEXITCODE -ne 0) { throw "docker compose $($Arguments -join ' ') a échoué (code $LASTEXITCODE)" }
   } finally {
     $env:MLC_POSTGRES_PASSWORD_FILE = $previous
+    $env:MLC_INFLUX_ADMIN_PASSWORD_FILE = $previousInfluxAdmin
+    $env:MLC_INFLUX_EVENTS_TOKEN_FILE = $previousInfluxToken
   }
 }
 
@@ -159,8 +183,31 @@ function Start-Postgres {
   throw 'PostgreSQL non disponible après 30 secondes'
 }
 
+function Start-Influx {
+  if (-not $InfluxConfigured) { return }
+  Write-Step 'tentative de démarrage InfluxDB'
+  try {
+    Invoke-Compose -WithInflux @('up', '-d', 'influxdb')
+  } catch {
+    Write-Host '[mlc-centrale] avertissement: mode dégradé - échec de démarrage InfluxDB; Centrale continue.' -ForegroundColor Yellow
+    return
+  }
+  $state = (& $DockerExe compose -f $ComposeFile -f $InfluxComposeFile ps --format '{{.State}}' influxdb 2>$null) -join ''
+  if ($state -notmatch 'running') {
+    Write-Host '[mlc-centrale] avertissement: mode dégradé - conteneur InfluxDB non actif; Centrale continue.' -ForegroundColor Yellow
+    return
+  }
+  $script:InfluxStarted = $true
+  Write-Step 'InfluxDB actif; disponibilité API non vérifiée'
+}
+
 function Stop-Postgres {
   if ($KeepPostgres -or $PrepareOnly) { Write-Step 'PostgreSQL laissé actif'; return }
+  if ($script:InfluxStarted) {
+    Write-Step 'arrêt PostgreSQL et InfluxDB (volumes conservés)'
+    try { Invoke-Compose -WithInflux @('stop', 'postgres', 'influxdb') } catch { Write-Host "[mlc-centrale] avertissement: arrêt de la stack incomplet ($($_.Exception.Message))" -ForegroundColor Yellow }
+    return
+  }
   Write-Step 'arrêt PostgreSQL'
   try { Invoke-Compose @('stop', 'postgres') } catch { Write-Host "[mlc-centrale] avertissement: arrêt PostgreSQL incomplet ($($_.Exception.Message))" -ForegroundColor Yellow }
 }
@@ -179,13 +226,14 @@ try {
   # Un serveur déjà lié au port fait échouer le bind : autant le dire clairement
   # plutôt que laisser remonter une pile Node illisible. Comparer l'adresse :
   # un bind sur 127.0.0.1:8780 ne gêne pas un bind sur 192.168.1.94:8780.
-  $busy = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+  $busy = & $PortProbe $Port |
     Where-Object { $_.LocalAddress -eq '0.0.0.0' -or $_.LocalAddress -eq '::' -or $_.LocalAddress -eq $ListenHost }
   if ($busy) {
     throw "un serveur écoute déjà sur ${Protocol}://${ListenHost}:${Port} (PID $($busy[0].OwningProcess)). Arrêter cette instance avant de relancer."
   }
 
   Start-Postgres
+  Start-Influx
 
   Write-Step 'application des migrations'
   & $NpmExe run db:migrate

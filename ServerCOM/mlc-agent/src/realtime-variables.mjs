@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto'
 const TOKEN = /^[a-f0-9]{64}$/
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 const VERSION = /^[\x20-\x7e]{1,128}$/
+const VARIABLE_KEY = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){1,3}$/
+const SENSITIVE_KEY = /(?:token|code|key|secret|password|credential|authorization|auth|cookie|certificate)/i
 const TOKEN_PATH = '/etc/mlc-agent/realtime-variables-token'
 const NAMESPACE = '7c58b6c3-8b7d-5d43-b782-2a0d0a2848ba'
 
@@ -19,12 +21,37 @@ function validInstant(value) {
   return typeof value === 'string' && ISO_UTC.test(value) && !Number.isNaN(Date.parse(value)) && new Date(Date.parse(value)).toISOString() === value
 }
 
+function validToolVariable(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.key !== 'string'
+    || !VARIABLE_KEY.test(item.key) || SENSITIVE_KEY.test(item.key)
+    || !['boolean', 'number', 'string'].includes(item.type)
+    || !['available', 'pending', 'error'].includes(item.state) || !validInstant(item.readAt)
+    || (item.label !== undefined && (typeof item.label !== 'string' || item.label.length > 128))
+    || (item.unit !== undefined && (typeof item.unit !== 'string' || item.unit.length < 1 || item.unit.length > 32))) return false
+  const metadata = []
+  if (item.label !== undefined) metadata.push('label')
+  if (item.unit !== undefined) metadata.push('unit')
+  const keys = Object.keys(item).sort().join(',')
+  if (item.state === 'available') return keys === ['key', 'readAt', 'state', 'type', 'value', ...metadata].sort().join(',') && typeof item.value === item.type
+    && (item.type !== 'number' || Number.isFinite(item.value)) && (item.type !== 'string' || item.value.length <= 1024)
+  if (item.state === 'pending') return keys === ['key', 'readAt', 'state', 'type', ...metadata].sort().join(',')
+  return keys === ['error', 'key', 'readAt', 'state', 'type', ...metadata].sort().join(',') && typeof item.error === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(item.error)
+}
+
 export function projectRealtimeVariables(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || value.formatVersion !== 1 || !validInstant(value.collectedAt)
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !validInstant(value.collectedAt)
     || !value.variables || typeof value.variables !== 'object' || Array.isArray(value.variables) || !validInstant(value.variables.systemBootedAt)) throw unavailable('validation')
   const variables = { systemBootedAt: value.variables.systemBootedAt }
-  if (typeof value.variables['companion.version'] === 'string' && VERSION.test(value.variables['companion.version'])) variables['companion.version'] = value.variables['companion.version']
-  const result = Object.freeze({ formatVersion: 1, collectedAt: value.collectedAt, variables: Object.freeze(variables) })
+  if (value.formatVersion === 1) {
+    if (typeof value.variables['companion.version'] === 'string' && VERSION.test(value.variables['companion.version'])) variables['companion.version'] = value.variables['companion.version']
+    const legacy = Object.freeze({ formatVersion: 1, collectedAt: value.collectedAt, variables: Object.freeze(variables) })
+    if (Buffer.byteLength(JSON.stringify(legacy), 'utf8') > 2 * 1024) throw unavailable('validation')
+    return legacy
+  }
+  if (value.formatVersion !== 2 || Object.keys(value).sort().join(',') !== 'collectedAt,formatVersion,toolVariables,variables'
+    || !Array.isArray(value.toolVariables) || value.toolVariables.length > 64 || !value.toolVariables.every(validToolVariable)
+    || new Set(value.toolVariables.map((item) => item.key)).size !== value.toolVariables.length) throw unavailable('validation')
+  const result = Object.freeze({ formatVersion: 2, collectedAt: value.collectedAt, variables: Object.freeze(variables), toolVariables: Object.freeze(value.toolVariables.map((item) => Object.freeze({ ...item }))) })
   if (Buffer.byteLength(JSON.stringify(result), 'utf8') > 2 * 1024) throw unavailable('validation')
   return result
 }

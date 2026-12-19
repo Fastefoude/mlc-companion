@@ -219,7 +219,11 @@ cadenceSeconds.addEventListener("input", () => { toolVariablesSave.disabled = fa
 toolVariablesSave.addEventListener("click", saveVariables);
 syncSource();
 
+const toolVariablesMonitor = createToolVariablesMonitorUi({ document, fetch });
+
 connectWs();
 refreshHealth();
 loadVariables();
+toolVariablesMonitor.refresh();
 setInterval(refreshHealth, 2000);
+setInterval(() => toolVariablesMonitor.refresh(), 2000);

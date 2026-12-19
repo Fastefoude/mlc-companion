@@ -51,6 +51,16 @@ function createServerLogApp(dependencies = {}) {
 
   if (authMiddleware) app.use(authMiddleware);
 
+  app.get("/api/telemetry/v1/monitor", async (_req, res) => {
+    try {
+      const report = await telemetryVariablesProvider.collect();
+      if (!Array.isArray(report?.monitor)) throw new Error("monitor unavailable");
+      return res.json({ monitor: report.monitor });
+    } catch (_error) {
+      return res.status(503).json({ ok: false, error: { code: "TELEMETRY_MONITOR_UNAVAILABLE" } });
+    }
+  });
+
   app.get("/api/telemetry/v1/declarations", (_req, res) => {
     if (!declarationStore) {
       return res.status(503).json({ ok: false, error: { code: "TELEMETRY_DECLARATIONS_UNAVAILABLE" } });

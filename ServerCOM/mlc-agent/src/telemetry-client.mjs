@@ -1,6 +1,7 @@
 import http from 'node:http'
 import https from 'node:https'
 import { loadMtlsIdentity } from './mtls-identity-client.mjs'
+import { projectRealtimeVariables } from './realtime-variables.mjs'
 
 
 const MAX_LOCAL_RESPONSE_BYTES = 64 * 1024
@@ -113,13 +114,20 @@ function validEventPayload(value, depth = 0) {
 function normalizeEvents(value) {
   if (!Array.isArray(value) || value.length < 1 || value.length > 50) throw unavailable()
   return Object.freeze(value.map((event) => {
+    const realtime = event.type === 'realtime_variables'
+    let payload
+    try {
+      payload = realtime ? projectRealtimeVariables(event.payload) : event.payload
+    } catch {
+      throw unavailable()
+    }
     if (!plainRecord(event) || Object.keys(event).sort().join(',') !== 'eventId,occurredAt,payload,type'
       || typeof event.eventId !== 'string' || !EVENT_UUID.test(event.eventId)
       || typeof event.type !== 'string' || !AGENT_EVENT_TYPES.has(event.type)
       || typeof event.occurredAt !== 'string' || !ISO_UTC.test(event.occurredAt) || Number.isNaN(Date.parse(event.occurredAt))
-      || !plainRecord(event.payload) || !validEventPayload(event.payload)
-      || Buffer.byteLength(JSON.stringify(event.payload), 'utf8') > 2 * 1024) throw unavailable()
-    return Object.freeze({ eventId: event.eventId, type: event.type, occurredAt: event.occurredAt, payload: Object.freeze({ ...event.payload }) })
+      || !plainRecord(payload) || (!realtime && !validEventPayload(payload))
+      || Buffer.byteLength(JSON.stringify(payload), 'utf8') > 2 * 1024) throw unavailable()
+    return Object.freeze({ eventId: event.eventId, type: event.type, occurredAt: event.occurredAt, payload })
   }))
 }
 

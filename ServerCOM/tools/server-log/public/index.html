@@ -82,6 +82,18 @@
           </table>
           <p id="toolVariablesEmpty" class="muted">Aucune variable déclarée pour le moment.</p>
         </div>
+
+        <div class="variable-list-wrap" aria-labelledby="toolVariablesMonitorTitle">
+          <div class="section-heading">
+            <h3 id="toolVariablesMonitorTitle">Dernières lectures</h3>
+            <span class="pill" id="toolVariablesMonitorStatus">Chargement…</span>
+          </div>
+          <table class="variable-list">
+            <thead><tr><th>Variable</th><th>Valeur</th><th>État</th><th>Dernière lecture</th></tr></thead>
+            <tbody id="toolVariablesMonitorList"></tbody>
+          </table>
+          <p id="toolVariablesMonitorEmpty" class="muted">Aucune lecture disponible. Les secrets ne sont pas affichés.</p>
+        </div>
         <div class="tool-variables-footer">
           <label>Cadence de lecture (secondes)
             <input id="cadenceSeconds" type="number" min="1" step="1" value="30" required />
@@ -110,6 +122,7 @@
       </section>
     </main>
 
+    <script src="./tool-variables-monitor-ui.js"></script>
     <script src="./server-log.js"></script>
   </body>
 </html>

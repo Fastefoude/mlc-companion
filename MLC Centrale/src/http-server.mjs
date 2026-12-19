@@ -202,15 +202,38 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 // Secrets have common credential synonyms; this flat bounded alternation avoids backtracking hazards.
 const REDACTED_PAYLOAD_KEY = /(token|code|key|path|secret|password|credential|authorization|auth|cookie|certificate)/i
 const REALTIME_VARIABLES_VERSION = /^[\x20-\x7e]{1,128}$/
+const TOOL_VARIABLE_KEY = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){1,3}$/
+const TOOL_VARIABLE_SENSITIVE_KEY = /(token|code|key|secret|password|credential|authorization|auth|cookie|certificate)/i
+
+function validToolVariable(value) {
+  if (!plainRecord(value) || typeof value.key !== 'string' || !TOOL_VARIABLE_KEY.test(value.key) || TOOL_VARIABLE_SENSITIVE_KEY.test(value.key)
+    || !['boolean', 'number', 'string'].includes(value.type) || !['available', 'pending', 'error'].includes(value.state)
+    || !validIsoUtcTimestamp(value.readAt)
+    || (value.label !== undefined && (typeof value.label !== 'string' || value.label.length > 128))
+    || (value.unit !== undefined && (typeof value.unit !== 'string' || value.unit.length < 1 || value.unit.length > 32))) return false
+  const metadata = []
+  if (value.label !== undefined) metadata.push('label')
+  if (value.unit !== undefined) metadata.push('unit')
+  const keys = Object.keys(value).sort().join(',')
+  if (value.state === 'available') return keys === ['key', 'readAt', 'state', 'type', 'value', ...metadata].sort().join(',') && typeof value.value === value.type
+    && (value.type !== 'number' || Number.isFinite(value.value)) && (value.type !== 'string' || value.value.length <= 1024)
+  if (value.state === 'pending') return keys === ['key', 'readAt', 'state', 'type', ...metadata].sort().join(',')
+  return keys === ['error', 'key', 'readAt', 'state', 'type', ...metadata].sort().join(',') && typeof value.error === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(value.error)
+}
 
 function validRealtimeVariablesPayload(value) {
-  if (!plainRecord(value) || Object.keys(value).sort().join(',') !== 'collectedAt,formatVersion,variables'
-    || value.formatVersion !== 1 || !validIsoUtcTimestamp(value.collectedAt)
-    || !plainRecord(value.variables)) return false
-  const variableKeys = Object.keys(value.variables).sort()
-  if (variableKeys.join(',') !== 'companion.version,systemBootedAt' && variableKeys.join(',') !== 'systemBootedAt') return false
-  return validIsoUtcTimestamp(value.variables.systemBootedAt)
-    && (!Object.hasOwn(value.variables, 'companion.version') || (typeof value.variables['companion.version'] === 'string' && REALTIME_VARIABLES_VERSION.test(value.variables['companion.version'])))
+  if (!plainRecord(value) || !validIsoUtcTimestamp(value.collectedAt) || !plainRecord(value.variables)
+    || !validIsoUtcTimestamp(value.variables.systemBootedAt)) return false
+  if (value.formatVersion === 1) {
+    if (Object.keys(value).sort().join(',') !== 'collectedAt,formatVersion,variables') return false
+    const variableKeys = Object.keys(value.variables).sort()
+    if (variableKeys.join(',') !== 'companion.version,systemBootedAt' && variableKeys.join(',') !== 'systemBootedAt') return false
+    return !Object.hasOwn(value.variables, 'companion.version') || (typeof value.variables['companion.version'] === 'string' && REALTIME_VARIABLES_VERSION.test(value.variables['companion.version']))
+  }
+  return value.formatVersion === 2 && Object.keys(value).sort().join(',') === 'collectedAt,formatVersion,toolVariables,variables'
+    && Object.keys(value.variables).join(',') === 'systemBootedAt'
+    && Array.isArray(value.toolVariables) && value.toolVariables.length <= 64 && value.toolVariables.every(validToolVariable)
+    && new Set(value.toolVariables.map((item) => item.key)).size === value.toolVariables.length
 }
 
 function validAgentEventPayload(value, depth = 0) {
@@ -252,7 +275,13 @@ function safeAgentEvent(event) {
   if (!event || typeof event !== 'object') return null
   if (typeof event.deviceId !== 'string' || typeof event.type !== 'string' || !AGENT_EVENT_TYPES.has(event.type)
     || !validIsoUtcTimestamp(event.occurredAt) || !validIsoUtcTimestamp(event.receivedAt)) return null
-  return Object.freeze({ deviceId: event.deviceId, type: event.type, occurredAt: event.occurredAt, receivedAt: event.receivedAt })
+  const result = { deviceId: event.deviceId, type: event.type, occurredAt: event.occurredAt, receivedAt: event.receivedAt }
+  if (event.type === 'realtime_variables' && Array.isArray(event.toolVariables)
+    && event.toolVariables.length <= 64 && event.toolVariables.every(validToolVariable)
+    && new Set(event.toolVariables.map((item) => item.key)).size === event.toolVariables.length) {
+    result.toolVariables = event.toolVariables.map((item) => ({ ...item }))
+  }
+  return Object.freeze(result)
 }
 
 function validDeviceReport(body) {

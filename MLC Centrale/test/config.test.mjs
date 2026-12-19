@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { loadConfig } from '../src/config.mjs'
+
+const repositoryTestPath = path.dirname(fileURLToPath(import.meta.url))
 
 test('loadConfig accepte une URL PostgreSQL locale, un fichier d’identifiants externe et fixe le port HTTP loopback', () => {
   const config = loadConfig({
@@ -77,7 +81,7 @@ test('loadConfig refuse une activation InfluxDB ambiguë ou un jeton placé dans
     MLC_INFLUX_EVENTS_ENABLED: 'true',
     MLC_INFLUX_EVENTS_URL: 'http://influxdb:8086',
     MLC_INFLUX_EVENTS_ORG: 'mlc',
-    MLC_INFLUX_EVENTS_TOKEN_FILE: 'D:/HermesWS/Projet MLC Companion/MLC Centrale/test/token',
+    MLC_INFLUX_EVENTS_TOKEN_FILE: path.join(repositoryTestPath, 'token'),
   }), /dépôt/)
 })
 
@@ -179,7 +183,7 @@ test('loadConfig refuse une CA d’enrôlement partielle ou placée dans le dép
   assert.throws(
     () => loadConfig({
       ...base,
-      MLC_ENROLLMENT_CA_CERTIFICATE_FILE: 'D:/HermesWS/Projet MLC Companion/MLC Centrale/test/ca.pem',
+      MLC_ENROLLMENT_CA_CERTIFICATE_FILE: path.join(repositoryTestPath, 'ca.pem'),
       MLC_ENROLLMENT_CA_PRIVATE_KEY_FILE: 'C:/secrets/mlc-enrollment-ca-key.pem',
     }),
     /dépôt/,
@@ -228,7 +232,7 @@ test('loadConfig refuse un listener HTTPS partiel, hors CA ou placé dans le dé
       ...base,
       MLC_ENROLLMENT_CA_CERTIFICATE_FILE: 'C:/secrets/mlc-enrollment-ca.pem',
       MLC_ENROLLMENT_CA_PRIVATE_KEY_FILE: 'C:/secrets/mlc-enrollment-ca-key.pem',
-      MLC_HTTPS_SERVER_CERTIFICATE_FILE: 'D:/HermesWS/Projet MLC Companion/MLC Centrale/test/server.pem',
+      MLC_HTTPS_SERVER_CERTIFICATE_FILE: path.join(repositoryTestPath, 'server.pem'),
       MLC_HTTPS_SERVER_PRIVATE_KEY_FILE: 'C:/secrets/mlc-central-server-key.pem',
     }),
     /dépôt/,

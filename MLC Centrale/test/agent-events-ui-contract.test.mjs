@@ -9,7 +9,7 @@ function asset(path) {
   return body
 }
 
-test('l UI événements propose les 11 types, pagination 20 et ne rend que les colonnes expurgées', () => {
+test('l UI événements propose les 11 types, pagination 20 et affiche seulement la projection Tool Variables', () => {
   const page = asset('/admin')
   const script = asset('/admin/agent-events-ui.js')
   assert.doesNotThrow(() => new Script(script))
@@ -20,7 +20,9 @@ test('l UI événements propose les 11 types, pagination 20 et ne rend que les c
   assert.match(script, /\/api\/admin\/agent-events/)
   assert.match(script, /x-mlc-csrf/)
   for (const type of ['main_started', 'main_stopped', 'main_failed', 'started', 'stopped', 'enrollment_succeeded', 'enrollment_failed', 'loop_failed', 'telemetry_failed', 'reboot_executed', 'realtime_variables']) assert.match(script, new RegExp(type))
-  assert.match(script, /\[item\.type,item\.occurredAt,item\.receivedAt,item\.deviceId\]/)
+  assert.match(page, /ne déclarez jamais un secret/)
+  assert.match(script, /item\.toolVariables/)
+  assert.match(script, /Tool Variables/)
   assert.doesNotMatch(script, /item\.payload|innerHTML/)
 })
 

@@ -82,7 +82,7 @@ test("la route I4 refuse le bearer absent sans collecter", async () => {
   assert.equal(collects, 0);
 });
 
-test("la route I4 projette strictement la whitelist sans erreurs ni secrets", async () => {
+test("la route étend le contrat v1 avec les Tool Variables déclarées, leurs états et leur date réelle", async () => {
   const app = createApp();
   registerRealtimeVariablesRoute(app, {
     verifyToken: async (token) => token === TOKEN,
@@ -90,21 +90,26 @@ test("la route I4 projette strictement la whitelist sans erreurs ni secrets", as
       formatVersion: 1,
       collectedAt: "2026-12-12T18:45:00.000Z",
       errors: ["token=sentinel"],
-      variables: {
-        systemBootedAt: "2026-12-12T10:00:00.000Z",
-        "companion.version": "5.1.0+9684",
-        password: "sentinel",
-        path: "/secret",
-      },
+      variables: { systemBootedAt: "2026-12-12T10:00:00.000Z", password: "sentinel" },
+      monitor: [
+        { key: "videoproj.on", type: "boolean", state: "available", readAt: "2026-12-12T18:44:59.000Z", value: true },
+        { key: "videoproj.hours", type: "number", state: "pending", readAt: "2026-12-12T18:44:59.000Z" },
+        { key: "companion.version", type: "string", state: "error", readAt: "2026-12-12T18:44:59.000Z", error: "variable_introuvable" },
+      ],
     }) },
   });
 
   const response = await app.invoke("GET", "/api/telemetry/v1/realtime-variables", `Bearer ${TOKEN}`);
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.body, {
-    formatVersion: 1,
+    formatVersion: 2,
     collectedAt: "2026-12-12T18:45:00.000Z",
-    variables: { systemBootedAt: "2026-12-12T10:00:00.000Z", "companion.version": "5.1.0+9684" },
+    variables: { systemBootedAt: "2026-12-12T10:00:00.000Z" },
+    toolVariables: [
+      { key: "videoproj.on", type: "boolean", state: "available", readAt: "2026-12-12T18:44:59.000Z", value: true },
+      { key: "videoproj.hours", type: "number", state: "pending", readAt: "2026-12-12T18:44:59.000Z" },
+      { key: "companion.version", type: "string", state: "error", readAt: "2026-12-12T18:44:59.000Z", error: "variable_introuvable" },
+    ],
   });
   assert.equal(response.headers["cache-control"], "no-store");
   assert.equal(response.headers["content-type"], "application/json; charset=utf-8");

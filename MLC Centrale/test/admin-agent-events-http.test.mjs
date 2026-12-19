@@ -41,9 +41,10 @@ test('la lecture UI des événements utilise seulement Influx, applique les filt
         return {
           items: [{
             deviceId: DEVICE_ID,
-            type: 'loop_failed',
+            type: 'realtime_variables',
             occurredAt: '2030-01-15T12:00:00.000Z',
             receivedAt: '2030-01-15T12:05:00.000Z',
+            toolVariables: [{ key: 'videoproj.on', type: 'boolean', state: 'available', readAt: '2030-01-15T12:00:00.000Z', value: true }],
             payload: { forbidden: 'payload-sentinel' },
           }],
           hasMore: true,
@@ -61,7 +62,7 @@ test('la lecture UI des événements utilise seulement Influx, applique les filt
   assert.deepEqual(received, [{ deviceId: DEVICE_ID, type: 'loop_failed', from: '2030-01-01T00:00:00.000Z', to: '2030-02-01T00:00:00.000Z', limit: 20, offset: 0 }])
   assert.deepEqual(response.json, {
     source: 'influx',
-    items: [{ deviceId: DEVICE_ID, type: 'loop_failed', occurredAt: '2030-01-15T12:00:00.000Z', receivedAt: '2030-01-15T12:05:00.000Z' }],
+    items: [{ deviceId: DEVICE_ID, type: 'realtime_variables', occurredAt: '2030-01-15T12:00:00.000Z', receivedAt: '2030-01-15T12:05:00.000Z', toolVariables: [{ key: 'videoproj.on', type: 'boolean', state: 'available', readAt: '2030-01-15T12:00:00.000Z', value: true }] }],
     page: { limit: 20, offset: 0, hasMore: true },
   })
   assert.doesNotMatch(JSON.stringify(response.json), /payload-sentinel|forbidden/)

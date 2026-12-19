@@ -22,6 +22,12 @@ docker compose -f deploy/docker/compose.yaml ps
 
 Ne jamais afficher ni copier le contenu du secret.
 
+## InfluxDB optionnel
+
+`compose.yaml` contient seulement PostgreSQL. `compose.influx.yaml` définit InfluxDB, ses références externes et son volume persistant. Le lanceur démarre PostgreSQL d’abord, puis tente InfluxDB seulement si ses deux références sont présentes. Un échec de cette tentative ou un conteneur non actif laisse Centrale en mode dégradé ; l’arrêt utilise uniquement `docker compose stop`, sans suppression de volumes.
+
+Un conteneur InfluxDB actif indique seulement son état Compose immédiat. Ce contrôle ne prouve pas la disponibilité de l’API InfluxDB ni celle du service applicatif.
+
 ## Compatibilité Debian ultérieure
 
 Le même Compose pourra être utilisé sur Debian avec un chemin de secret adapté. Cette portabilité est un travail futur et ne bloque pas le développement local Windows.

@@ -91,6 +91,26 @@ test('POST events mTLS persiste realtime_variables dans sa projection exacte', a
   assert.deepEqual(audits[0].metadataRedacted, { deviceId: DEVICE.id, type: 'realtime_variables', count: 1 })
 })
 
+test('POST events mTLS accepte Tool Variables v2 bornées et refuse une clé sensible avant persistance', async () => {
+  const { server, records } = serverFor()
+  const payload = {
+    formatVersion: 2,
+    collectedAt: '2030-01-15T12:00:00.000Z',
+    variables: { systemBootedAt: '2030-01-15T11:00:00.000Z' },
+    toolVariables: [
+      { key: 'videoproj.on', type: 'boolean', state: 'available', readAt: '2030-01-15T12:00:00.000Z', value: true },
+      { key: 'videoproj.hours', type: 'number', state: 'pending', readAt: '2030-01-15T12:00:00.000Z' },
+      { key: 'companion.version', type: 'string', state: 'error', readAt: '2030-01-15T12:00:00.000Z', error: 'variable_introuvable' },
+    ],
+  }
+  const accepted = await invoke(server, { body: JSON.stringify({ events: [{ ...EVENT, type: 'realtime_variables', payload }] }) })
+  assert.equal(accepted.statusCode, 202)
+  assert.equal(records.length, 1)
+  const refused = await invoke(server, { body: JSON.stringify({ events: [{ ...EVENT, type: 'realtime_variables', payload: { ...payload, toolVariables: [{ ...payload.toolVariables[0], key: 'project.password' }] } }] }) })
+  assert.equal(refused.statusCode, 400)
+  assert.equal(records.length, 1)
+})
+
 test('POST events mTLS refuse realtime_variables hors projection avant persistance et audit', async () => {
   const { server, records, audits } = serverFor()
   const realtime = {

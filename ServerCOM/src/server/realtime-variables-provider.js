@@ -18,7 +18,9 @@ function createRealtimeVariablesProvider({ metricsCollector, variableProvider } 
         metricsCollector.collect(),
         variableProvider.collect(),
       ]);
-      return createTelemetryStatusResponse(snapshot, variableReport);
+      const response = createTelemetryStatusResponse(snapshot, variableReport);
+      if (Array.isArray(variableReport.monitor)) response.monitor = variableReport.monitor;
+      return response;
     },
   };
 }
