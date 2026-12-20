@@ -9,6 +9,7 @@ import { createDeviceIdentityRepository } from './device-identity-repository.mjs
 import { createDeviceRepository } from './device-repository.mjs'
 import { createDeviceReportRepository } from './device-report-repository.mjs'
 import { createAgentEventRepository } from './agent-event-repository.mjs'
+import { createDailyRefreshRepository } from './daily-refresh-repository.mjs'
 import { createAgentEventRetentionWorker } from './agent-event-retention-worker.mjs'
 import { createConfigProjectionWorker } from './config-projection-worker.mjs'
 import { createDeviceConfigFingerprintRepository } from './device-config-fingerprint-repository.mjs'
@@ -38,6 +39,7 @@ export function createApplication({
   createDeviceRepository: buildDeviceRepository = createDeviceRepository,
   createDeviceReportRepository: buildDeviceReportRepository = createDeviceReportRepository,
   createAgentEventRepository: buildAgentEventRepository = createAgentEventRepository,
+  createDailyRefreshRepository: buildDailyRefreshRepository = createDailyRefreshRepository,
   createAgentEventRetentionWorker: buildAgentEventRetentionWorker = createAgentEventRetentionWorker,
   createInfluxEventsRelay: buildInfluxEventsRelay = createInfluxEventsRelay,
   createInfluxEventsReader: buildInfluxEventsReader = createInfluxEventsReader,
@@ -75,6 +77,7 @@ export function createApplication({
   const deviceRepository = buildDeviceRepository({ databaseUrl: config.databaseUrl })
   const deviceReportRepository = buildDeviceReportRepository({ databaseUrl: config.databaseUrl })
   const agentEventRepository = buildAgentEventRepository({ databaseUrl: config.databaseUrl })
+  const dailyRefreshRepository = buildDailyRefreshRepository({ databaseUrl: config.databaseUrl })
   const agentEventRetentionWorker = buildAgentEventRetentionWorker({ agentEventRepository })
   const influxEventsConfig = config.influxEvents
     ? { ...config.influxEvents, token: String(readFile(config.influxEvents.tokenFile, 'utf8')).trim() }
@@ -110,7 +113,7 @@ export function createApplication({
   const requestReconfigure = () => { setTimeout(() => process.exit(76), 300) }
 
   const server = buildHealthServer({
-    database, credentialStore, sessionStore, auditLog, operationRepository, deviceRepository, deviceIdentityRepository, deviceReportRepository, agentEventRepository, influxEventsRelay, influxEventsReader, artifactStore,
+    database, credentialStore, sessionStore, auditLog, operationRepository, deviceRepository, deviceIdentityRepository, deviceReportRepository, agentEventRepository, dailyRefreshRepository, influxEventsRelay, influxEventsReader, artifactStore,
     enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator,
     tls,
     publicBaseUrl: config.publicBaseUrl,
@@ -140,7 +143,7 @@ export function createApplication({
 
   return Object.freeze({
     config, database, credentialStore, sessionStore, auditLog, artifactStore, operationRepository, leaseExpiryWorker, deviceRepository, deviceIdentityRepository,
-    enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator, agentEventRepository, agentEventRetentionWorker, influxEventsRelay, influxEventsReader, deviceConfigFingerprintRepository, configProjectionWorker, server,
+    enrollmentRepository, enrollmentCertificateService, certificateRenewalService, mtlsAuthenticator, agentEventRepository, dailyRefreshRepository, agentEventRetentionWorker, influxEventsRelay, influxEventsReader, deviceConfigFingerprintRepository, configProjectionWorker, server,
   })
 }
 

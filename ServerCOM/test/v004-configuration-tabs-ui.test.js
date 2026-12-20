@@ -33,6 +33,19 @@ test("les onglets chargent les interfaces configurables réelles et conservent l
   assert.match(script(), /moveHomeSettingsToConfiguration/);
 });
 
+test("l onglet Variables héberge Tool Variables et Journaux reste limité aux journaux", () => {
+  const html = page();
+  const serverLog = fs.readFileSync(path.join(__dirname, "..", "tools", "server-log", "public", "index.html"), "utf8");
+  const variables = fs.readFileSync(path.join(__dirname, "..", "tools", "server-log", "public", "variables.html"), "utf8");
+
+  assert.match(html, /id="configurationTab-variables"[^>]+role="tab"/);
+  assert.match(html, /<iframe[^>]+src="\/server-log\/variables\.html"/);
+  assert.doesNotMatch(serverLog, /Tool Variables|toolVariables/);
+  assert.match(variables, /Tool Variables/);
+  assert.match(variables, /Quotidien/);
+  assert.match(variables, /À chaque changement/);
+});
+
 test("l accès Sécurité quitte le menu par le parcours existant sans iframe ni contournement", () => {
   const html = page();
   assert.match(html, /id="configurationSecurityBtn"/);

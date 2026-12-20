@@ -24,12 +24,12 @@ test("la règle CSS masquant une carte outil prime sur son style de grille", () 
   assert.match(stylesheet(), /\.tool-card\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;/);
 });
 
-test("la configuration est accessible par un seul bouton et six onglets", () => {
+test("la configuration est accessible par un seul bouton et sept onglets", () => {
   const html = page();
   assert.match(html, /id="openConfigurationBtn"/);
   assert.doesNotMatch(html, /id="openNetConfigBtn"/);
   assert.match(html, /<dialog[^>]+id="configurationDialog"/);
-  for (const id of ["network", "logs", "display", "agent", "settings", "security"]) {
+  for (const id of ["network", "logs", "variables", "display", "agent", "settings", "security"]) {
     assert.match(html, new RegExp(`id="configurationTab-${id}"[^>]+role="tab"`));
   }
   assert.match(html, /id="homeSettings"/);

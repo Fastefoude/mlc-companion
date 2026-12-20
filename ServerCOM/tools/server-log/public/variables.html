@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Tool Variables ServerCOM</title>
+    <link rel="stylesheet" href="./server-log.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <section class="card tool-variables" aria-labelledby="toolVariablesTitle">
+        <div class="section-heading">
+          <div>
+            <h1 id="toolVariablesTitle">Tool Variables</h1>
+            <p class="muted">Déclare les variables de la salle à lire dans Companion. Les chemins sont construits par ServerCOM ; aucune URL libre n'est acceptée.</p>
+          </div>
+          <span class="pill" id="toolVariablesStatus">Chargement…</span>
+        </div>
+
+        <form id="variableForm" class="variable-form">
+          <label>Clé Central
+            <input id="variableKey" name="key" required pattern="[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){1,3}" placeholder="videoproj.lamp_hours" />
+          </label>
+          <label>Libellé
+            <input id="variableLabel" name="label" maxlength="128" placeholder="Heures lampe projecteur" />
+          </label>
+          <label>Source Companion
+            <select id="variableSource" name="source">
+              <option value="companion-custom">Custom Variable</option>
+              <option value="companion-variable">Variable de module</option>
+              <option value="companion-expression">Expression Companion — $(connexion:variable)</option>
+            </select>
+          </label>
+          <label id="internalExpressionField" hidden>Expression Companion
+            <input id="internalExpression" placeholder="$(internal:all_ip)" />
+          </label>
+          <label id="connectionLabelField" hidden>Connexion Companion
+            <input id="connectionLabel" name="connectionLabel" maxlength="256" placeholder="Projecteur Salle A" />
+          </label>
+          <label>Nom de variable
+            <input id="variableId" name="variableId" required maxlength="256" placeholder="lamp_hours" />
+          </label>
+          <label>Type
+            <select id="variableType" name="type">
+              <option value="boolean">Booléen</option>
+              <option value="number">Nombre</option>
+              <option value="string">Texte</option>
+            </select>
+          </label>
+          <label>Mode de collecte
+            <select id="variableMode" name="mode">
+              <option value="daily">Quotidien — au plus une fois par 24 h, ou sur demande</option>
+              <option value="on-change">À chaque changement — détecté à la prochaine lecture</option>
+            </select>
+          </label>
+          <label>Unité (optionnelle)
+            <input id="variableUnit" name="unit" maxlength="32" placeholder="heures" />
+          </label>
+          <div class="variable-form-actions">
+            <button id="variableAddBtn" type="submit">Ajouter</button>
+            <button id="variableCancelBtn" type="button" hidden>Annuler</button>
+          </div>
+        </form>
+
+        <div class="variable-list-wrap">
+          <table class="variable-list">
+            <thead><tr><th>Clé</th><th>Fonction / source</th><th>Type</th><th>Mode</th><th>Action</th></tr></thead>
+            <tbody id="toolVariablesList"></tbody>
+          </table>
+          <p id="toolVariablesEmpty" class="muted">Aucune variable déclarée pour le moment.</p>
+        </div>
+
+        <div class="variable-list-wrap" aria-labelledby="toolVariablesMonitorTitle">
+          <div class="section-heading">
+            <h2 id="toolVariablesMonitorTitle">Dernières lectures</h2>
+            <span class="pill" id="toolVariablesMonitorStatus">Chargement…</span>
+          </div>
+          <table class="variable-list">
+            <thead><tr><th>Variable</th><th>Valeur</th><th>État</th><th>Dernière lecture</th></tr></thead>
+            <tbody id="toolVariablesMonitorList"></tbody>
+          </table>
+          <p id="toolVariablesMonitorEmpty" class="muted">Aucune lecture disponible. Les secrets ne sont pas affichés.</p>
+        </div>
+        <div class="tool-variables-footer">
+          <label>Cadence de lecture (secondes)
+            <input id="cadenceSeconds" type="number" min="1" step="1" value="30" required />
+          </label>
+          <button id="toolVariablesSave" type="button" disabled>Enregistrer les modifications</button>
+        </div>
+      </section>
+    </main>
+
+    <script src="./tool-variables-monitor-ui.js"></script>
+    <script src="./tool-variables.js"></script>
+  </body>
+</html>

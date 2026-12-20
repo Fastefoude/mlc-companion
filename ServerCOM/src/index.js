@@ -22,6 +22,7 @@ const { createBootIdentity } = require("./restart/boot-identity");
 const { createTelemetryVariableDeclarationsStore } = require("../tools/server-log/lib/telemetry-variable-declarations-store");
 const { createCompanionVariableReader } = require("../tools/server-log/lib/companion-variable-reader");
 const { createTelemetryVariablesProvider } = require("../tools/server-log/lib/telemetry-variables-provider");
+const { createTelemetryVariableStateStore } = require("../tools/server-log/lib/telemetry-variable-state-store");
 const { createCachedMetricsCollector, createMetricsCollector } = require("../tools/server-log/lib/metrics-collector");
 const { createRealtimeVariablesProvider } = require("./server/realtime-variables-provider");
 
@@ -86,6 +87,9 @@ function main() {
       configPath: process.env.SERVERLOG_TELEMETRY_VARIABLES_FILE || path.join(process.env.SERVERCOM_DATA_DIR || "/var/lib/servercom", "telemetry-variables.json"),
     }),
     reader: createCompanionVariableReader(),
+    stateStore: createTelemetryVariableStateStore({
+      statePath: process.env.SERVERLOG_TELEMETRY_VARIABLE_STATE_FILE || path.join(process.env.SERVERCOM_DATA_DIR || "/var/lib/servercom", "telemetry-variable-state-v1.json"),
+    }),
   });
   const realtimeVariablesProvider = createRealtimeVariablesProvider({
     metricsCollector: createCachedMetricsCollector({ collector: createMetricsCollector(), ttlMs: 2000 }),

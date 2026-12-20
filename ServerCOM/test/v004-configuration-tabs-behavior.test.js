@@ -28,8 +28,8 @@ class Element {
 }
 
 function loadMenu() {
-  const tabs = ["network", "logs", "display", "agent", "settings", "security"].map((tab) => new Element({ tab }));
-  const panels = ["network", "logs", "display", "agent", "settings", "security"].map((panel) => new Element({ panel }));
+  const tabs = ["network", "logs", "variables", "display", "agent", "settings", "security"].map((tab) => new Element({ tab }));
+  const panels = ["network", "logs", "variables", "display", "agent", "settings", "security"].map((panel) => new Element({ panel }));
   const byId = new Map([
     ["openConfigurationBtn", new Element({ id: "openConfigurationBtn" })],
     ["configurationDialog", new Element({ id: "configurationDialog" })],
@@ -76,20 +76,20 @@ test("le menu à onglets active les vrais panneaux, conserve les réglages et ga
   assert.equal(panels[0].hidden, false);
   assert.equal(panels[1].hidden, true);
 
-  tabs[3].dispatch("click");
-  assert.equal(panels[3].hidden, false);
+  tabs[2].dispatch("click");
+  assert.equal(panels[2].hidden, false);
   assert.equal(panels[0].hidden, true);
-  assert.equal(tabs[3].attributes.get("aria-selected"), "true");
+  assert.equal(tabs[2].attributes.get("aria-selected"), "true");
 
-  tabs[4].dispatch("click");
-  assert.equal(panels[4].hidden, false);
+  tabs[5].dispatch("click");
+  assert.equal(panels[5].hidden, false);
   assert.equal(settings.parent, byId.get("configurationSettingsPanel"));
 
   tabs[1].dispatch("keydown", { key: "ArrowRight" });
   assert.equal(panels[2].hidden, false);
   assert.equal(settings.parent, dashboard);
 
-  tabs[5].dispatch("click");
+  tabs[6].dispatch("click");
   byId.get("configurationSecurityBtn").dispatch("click");
   assert.deepEqual(assigned, ["/security/"]);
 

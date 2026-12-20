@@ -9,6 +9,7 @@ const VARIABLE_KEY = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){1,3}$/
 const SENSITIVE_KEY = /(?:token|code|key|secret|password|credential|authorization|auth|cookie|certificate)/i
 const TOKEN_PATH = '/etc/mlc-agent/realtime-variables-token'
 const NAMESPACE = '7c58b6c3-8b7d-5d43-b782-2a0d0a2848ba'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function unavailable(category = 'unavailable') {
   const error = new Error('MLC_AGENT_REALTIME_VARIABLES_UNAVAILABLE')
@@ -19,6 +20,12 @@ function unavailable(category = 'unavailable') {
 
 function validInstant(value) {
   return typeof value === 'string' && ISO_UTC.test(value) && !Number.isNaN(Date.parse(value)) && new Date(Date.parse(value)).toISOString() === value
+}
+
+function validCollection(value) {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).sort().join(',') === 'completedAt,deviceId,kind,requestId'
+    && value.kind === 'daily-refresh' && UUID.test(value.requestId) && UUID.test(value.deviceId) && validInstant(value.completedAt)
 }
 
 function validToolVariable(item) {
@@ -48,10 +55,11 @@ export function projectRealtimeVariables(value) {
     if (Buffer.byteLength(JSON.stringify(legacy), 'utf8') > 2 * 1024) throw unavailable('validation')
     return legacy
   }
-  if (value.formatVersion !== 2 || Object.keys(value).sort().join(',') !== 'collectedAt,formatVersion,toolVariables,variables'
+  if (value.formatVersion !== 2 || !['collectedAt,formatVersion,toolVariables,variables', 'collectedAt,collection,formatVersion,toolVariables,variables'].includes(Object.keys(value).sort().join(','))
     || !Array.isArray(value.toolVariables) || value.toolVariables.length > 64 || !value.toolVariables.every(validToolVariable)
-    || new Set(value.toolVariables.map((item) => item.key)).size !== value.toolVariables.length) throw unavailable('validation')
-  const result = Object.freeze({ formatVersion: 2, collectedAt: value.collectedAt, variables: Object.freeze(variables), toolVariables: Object.freeze(value.toolVariables.map((item) => Object.freeze({ ...item }))) })
+    || new Set(value.toolVariables.map((item) => item.key)).size !== value.toolVariables.length
+    || (value.collection !== undefined && !validCollection(value.collection))) throw unavailable('validation')
+  const result = Object.freeze({ formatVersion: 2, collectedAt: value.collectedAt, variables: Object.freeze(variables), toolVariables: Object.freeze(value.toolVariables.map((item) => Object.freeze({ ...item }))), ...(value.collection ? { collection: Object.freeze({ ...value.collection }) } : {}) })
   if (Buffer.byteLength(JSON.stringify(result), 'utf8') > 2 * 1024) throw unavailable('validation')
   return result
 }
@@ -80,7 +88,8 @@ function readResponse(response) {
 export function createRealtimeVariablesPuller({ readFile = fs.readFileSync, request = http.request, tokenPath = TOKEN_PATH, timeoutMs = 5000 } = {}) {
   if (typeof readFile !== 'function' || typeof request !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) throw unavailable()
   return Object.freeze({
-    async pull() {
+    async pull({ collection = null } = {}) {
+      if (collection !== null && !validCollection(collection)) throw unavailable('validation')
       let token
       try { token = readFile(tokenPath, 'utf8').trim() } catch { throw unavailable('auth') }
       if (!TOKEN.test(token)) throw unavailable('auth')
@@ -88,7 +97,7 @@ export function createRealtimeVariablesPuller({ readFile = fs.readFileSync, requ
         let settled = false
         const finish = (fn, value) => { if (!settled) { settled = true; clearTimeout(timer); fn(value) } }
         let req
-        try { req = request({ protocol: 'http:', hostname: '127.0.0.1', port: 3000, method: 'GET', path: '/api/telemetry/v1/realtime-variables', headers: { accept: 'application/json', authorization: `Bearer ${token}` } }, (response) => readResponse(response).then((value) => finish(resolve, value), (error) => finish(reject, error))) } catch { reject(unavailable('transport')); return }
+        try { req = request({ protocol: 'http:', hostname: '127.0.0.1', port: 3000, method: 'GET', path: '/api/telemetry/v1/realtime-variables', headers: { accept: 'application/json', authorization: `Bearer ${token}`, ...(collection ? { 'x-mlc-refresh-request-id': collection.requestId, 'x-mlc-refresh-device-id': collection.deviceId, 'x-mlc-refresh-completed-at': collection.completedAt } : {}) } }, (response) => readResponse(response).then((value) => finish(resolve, value), (error) => finish(reject, error))) } catch { reject(unavailable('transport')); return }
         const timer = setTimeout(() => { try { req.destroy?.() } catch {} ; finish(reject, unavailable('timeout')) }, timeoutMs)
         req.once('error', () => finish(reject, unavailable('transport')))
         req.end()

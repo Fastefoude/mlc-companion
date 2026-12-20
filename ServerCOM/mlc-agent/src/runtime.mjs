@@ -140,8 +140,9 @@ export function createMlcAgentRuntime({
       timer = null
       if (state !== 'idle') return
       let failed = false
+      let loopOutcome = null
       try {
-        await loop.runOnce()
+        loopOutcome = await loop.runOnce()
       } catch {
         failed = true
         logger.info({ event: 'mlc_agent.loop_failed' })
@@ -153,8 +154,11 @@ export function createMlcAgentRuntime({
         logger.info({ event: 'mlc_agent.telemetry_failed' })
       }
       try {
-        if (pendingRealtimeEvent === null) {
-          const snapshot = await realtimePuller.pull()
+        const refresh = loopOutcome?.action === 'refresh-daily-variables' ? loopOutcome.refresh : null
+        if (pendingRealtimeEvent === null || refresh !== null) {
+          const collection = refresh === null ? null : Object.freeze({ kind: 'daily-refresh', requestId: refresh.requestId, deviceId: refresh.deviceId, completedAt: now().toISOString() })
+          const snapshot = await realtimePuller.pull(collection ? { collection } : undefined)
+          if (collection && (snapshot.collection?.requestId !== collection.requestId || snapshot.collection?.deviceId !== collection.deviceId || snapshot.collection?.kind !== collection.kind)) throw runtimeUnavailable()
           const bootId = await bootIdentity.read()
           const deviceId = configuration.device?.publicId
           if (typeof deviceId !== 'string') throw runtimeUnavailable()
@@ -198,16 +202,13 @@ export function createMlcAgentRuntime({
           // matérialisés que dans ce cas, et restent chacun fermés en cas
           // d'échec de sonde.
           const rebootEnabled = configuration.rebootEnabled === true
+          // L'identité locale issue du SAN mTLS est requise pour vérifier toute
+          // commande ciblée (refresh et reboot), sans jamais l'afficher.
           let localDeviceId = null
-          if (rebootEnabled) {
-            // Lecture locale du certificat client (aucun réseau). Si elle
-            // échoue, la frontière reboot reste fermée : localDeviceId nul
-            // fait refuser toute intention par la boucle.
-            try {
-              localDeviceId = deviceIdentity.read()
-            } catch {
-              logger.info({ event: 'mlc_agent.reboot_identity_unavailable' })
-            }
+          try {
+            localDeviceId = deviceIdentity.read()
+          } catch {
+            logger.info({ event: 'mlc_agent.device_identity_unavailable' })
           }
           // `buildRebootExecutor()` retourne { run: fn } : passer l'objet entier
           // fermerait la frontière (garde `typeof run !== 'function'`) et tuerait

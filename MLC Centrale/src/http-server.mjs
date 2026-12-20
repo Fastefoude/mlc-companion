@@ -29,6 +29,9 @@ const DEVICE_ARCHIVE_PATH = /^\/api\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9
 const DEVICE_RESTORE_PATH = /^\/api\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/restore$/i
 const ADMIN_DEVICE_REBOOT_PUSH_PATH = /^\/api\/admin\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/reboot-push$/i
 const ADMIN_DEVICE_CONFIG_PULL_PATH = /^\/api\/admin\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/config-pull$/i
+const ADMIN_DAILY_VARIABLES_REFRESH_PATH = /^\/api\/admin\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/daily-variables\/refresh$/i
+const ADMIN_DAILY_VARIABLES_REFRESH_STATUS_PATH = /^\/api\/admin\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/daily-variables\/refresh\/status$/i
+const ADMIN_REALTIME_VARIABLES_PATH = /^\/api\/admin\/devices\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/realtime-variables$/i
 const REBOOT_CHANNEL_TOKEN = /^[a-f0-9]{64}$/
 const REBOOT_CHANNEL_BASE_URL = /^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/
 const ENROLLMENT_INVITATION_TTL_MILLISECONDS = 15 * 60 * 1_000
@@ -121,6 +124,16 @@ function taskFromClaimedOperation(operation) {
     lease: { expiresAt },
     adapter: operation.adapterKind,
     action: operation.action,
+  }
+}
+
+function taskFromDailyRefresh(refresh) {
+  return {
+    operationId: refresh.requestId,
+    lease: { expiresAt: refresh.expiresAt },
+    adapter: 'companion-runtime',
+    action: 'refresh-daily-variables',
+    refresh: { requestId: refresh.requestId, deviceId: refresh.deviceId, expiresAt: refresh.expiresAt },
   }
 }
 
@@ -230,8 +243,15 @@ function validRealtimeVariablesPayload(value) {
     if (variableKeys.join(',') !== 'companion.version,systemBootedAt' && variableKeys.join(',') !== 'systemBootedAt') return false
     return !Object.hasOwn(value.variables, 'companion.version') || (typeof value.variables['companion.version'] === 'string' && REALTIME_VARIABLES_VERSION.test(value.variables['companion.version']))
   }
-  return value.formatVersion === 2 && Object.keys(value).sort().join(',') === 'collectedAt,formatVersion,toolVariables,variables'
+  const collection = value.collection
+  const validCollection = collection === undefined || (plainRecord(collection)
+    && Object.keys(collection).sort().join(',') === 'completedAt,deviceId,kind,requestId'
+    && collection.kind === 'daily-refresh' && typeof collection.requestId === 'string' && UUID.test(collection.requestId)
+    && typeof collection.deviceId === 'string' && UUID.test(collection.deviceId)
+    && validIsoUtcTimestamp(collection.completedAt))
+  return value.formatVersion === 2 && ['collectedAt,formatVersion,toolVariables,variables', 'collectedAt,collection,formatVersion,toolVariables,variables'].includes(Object.keys(value).sort().join(','))
     && Object.keys(value.variables).join(',') === 'systemBootedAt'
+    && validCollection
     && Array.isArray(value.toolVariables) && value.toolVariables.length <= 64 && value.toolVariables.every(validToolVariable)
     && new Set(value.toolVariables.map((item) => item.key)).size === value.toolVariables.length
 }
@@ -491,6 +511,7 @@ export function createHealthServer({
   systemInfo = null,
   fetchFn = globalThis.fetch,
   configPullClient = null,
+  dailyRefreshRepository = null,
   rebootPushTimeoutMs = 5_000,
   verifyCsrf = () => false,
   agentPollWaiter = createAgentPollWaiter(),
@@ -499,6 +520,67 @@ export function createHealthServer({
   now = () => new Date(),
 }) {
   const handler = async (request, response) => {
+    const realtimeVariablesMatch = request.method === 'GET' ? ADMIN_REALTIME_VARIABLES_PATH.exec(request.url) : null
+    if (realtimeVariablesMatch) {
+      if (!requireAdministratorSession(request, response, sessionStore)) return
+      if (!agentEventRepository || typeof agentEventRepository.latestRealtimeVariables !== 'function') {
+        sendJson(response, 503, { error: 'variables_temps_reel_indisponibles' })
+        return
+      }
+      try {
+        const latest = await agentEventRepository.latestRealtimeVariables({ deviceId: realtimeVariablesMatch[1] })
+        if (!latest) {
+          sendJson(response, 200, { deviceId: realtimeVariablesMatch[1], receivedAt: null, toolVariables: [] })
+          return
+        }
+        const payload = latest.payload
+        if (!validRealtimeVariablesPayload(payload)) throw new Error('invalid realtime variables')
+        sendJson(response, 200, { deviceId: realtimeVariablesMatch[1], receivedAt: latest.receivedAt, toolVariables: payload.toolVariables ?? [] })
+      } catch {
+        sendJson(response, 503, { error: 'variables_temps_reel_indisponibles' })
+      }
+      return
+    }
+    const dailyRefreshStatusMatch = request.method === 'GET' ? ADMIN_DAILY_VARIABLES_REFRESH_STATUS_PATH.exec(request.url) : null
+    if (dailyRefreshStatusMatch) {
+      if (!requireAdministratorSession(request, response, sessionStore)) return
+      if (!dailyRefreshRepository || typeof dailyRefreshRepository.latest !== 'function') {
+        sendJson(response, 503, { error: 'actualisation_quotidienne_indisponible' })
+        return
+      }
+      try {
+        if (typeof dailyRefreshRepository.expire === 'function') await dailyRefreshRepository.expire()
+        sendJson(response, 200, await dailyRefreshRepository.latest({ deviceId: dailyRefreshStatusMatch[1] }))
+      } catch {
+        sendJson(response, 503, { error: 'actualisation_quotidienne_indisponible' })
+      }
+      return
+    }
+    const dailyRefreshMatch = request.method === 'POST' ? ADMIN_DAILY_VARIABLES_REFRESH_PATH.exec(request.url) : null
+    if (dailyRefreshMatch) {
+      const session = requireAdministratorSession(request, response, sessionStore)
+      if (!session) return
+      const csrf = request.headers['x-mlc-csrf']
+      if (typeof csrf !== 'string' || !verifyCsrf({ request, session, token: csrf })) {
+        sendJson(response, 403, { error: 'csrf_invalide' })
+        return
+      }
+      if (!dailyRefreshRepository || typeof dailyRefreshRepository.request !== 'function') {
+        sendJson(response, 503, { error: 'actualisation_quotidienne_indisponible' })
+        return
+      }
+      try {
+        const refresh = await dailyRefreshRepository.request({ requestId: createId(), deviceId: dailyRefreshMatch[1], requestedBy: session.login })
+        await audit(auditLog, createId, {
+          actorType: 'operator', actorId: session.login, action: 'daily_variables.refresh_requested',
+          objectType: 'device', objectId: dailyRefreshMatch[1], result: 'requested', metadataRedacted: {},
+        })
+        sendJson(response, 202, refresh)
+      } catch {
+        sendJson(response, 503, { error: 'actualisation_quotidienne_indisponible' })
+      }
+      return
+    }
     const configPullMatch = request.method === 'POST' ? ADMIN_DEVICE_CONFIG_PULL_PATH.exec(request.url) : null
     if (configPullMatch) {
       const session = requireAdministratorSession(request, response, sessionStore)
@@ -1176,6 +1258,13 @@ export function createHealthServer({
         sendJson(response, 400, { error: 'evenements_invalides' })
         return
       }
+      for (const event of body.events) {
+        const collection = event.type === 'realtime_variables' ? event.payload.collection : null
+        if (collection && collection.deviceId !== authenticated.device.id) {
+          sendJson(response, 400, { error: 'evenements_invalides' })
+          return
+        }
+      }
       if (!agentEventRepository || typeof agentEventRepository.recordBatch !== 'function') {
         sendJson(response, 503, { error: 'evenements_indisponibles' })
         return
@@ -1183,6 +1272,15 @@ export function createHealthServer({
       let result
       try {
         result = await agentEventRepository.recordBatch({ deviceId: authenticated.device.id, events: body.events })
+        if (dailyRefreshRepository && typeof dailyRefreshRepository.acceptProof === 'function') {
+          for (const event of body.events) {
+            const collection = event.type === 'realtime_variables' ? event.payload.collection : null
+            if (!collection) continue
+            await dailyRefreshRepository.acceptProof({
+              requestId: collection.requestId, deviceId: authenticated.device.id, completedAt: collection.completedAt,
+            })
+          }
+        }
         const counts = new Map()
         for (const event of body.events) counts.set(event.type, (counts.get(event.type) ?? 0) + 1)
         for (const [type, count] of counts) {
@@ -1702,6 +1800,20 @@ export function createHealthServer({
       if (!operationRepository) {
         sendJson(response, 503, { error: 'operations_non_configurees' })
         return
+      }
+      if (dailyRefreshRepository && typeof dailyRefreshRepository.claim === 'function') {
+        let dailyRefresh
+        try {
+          if (typeof dailyRefreshRepository.expire === 'function') await dailyRefreshRepository.expire()
+          dailyRefresh = await dailyRefreshRepository.claim({ deviceId: authenticated.device.id })
+        } catch {
+          sendJson(response, 503, { error: 'actualisation_quotidienne_indisponible' })
+          return
+        }
+        if (dailyRefresh) {
+          sendJson(response, 200, taskFromDailyRefresh(dailyRefresh))
+          return
+        }
       }
       if (typeof operationRepository.expireLeases === 'function') {
         try {

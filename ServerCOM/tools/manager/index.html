@@ -250,6 +250,7 @@
         <div class="configuration-tabs" role="tablist" aria-label="Menus de configuration">
           <button id="configurationTab-network" type="button" role="tab" aria-selected="true" aria-controls="configurationPanel-network" data-configuration-tab="network">Réseau</button>
           <button id="configurationTab-logs" type="button" role="tab" aria-selected="false" aria-controls="configurationPanel-logs" data-configuration-tab="logs" tabindex="-1">Journaux</button>
+          <button id="configurationTab-variables" type="button" role="tab" aria-selected="false" aria-controls="configurationPanel-variables" data-configuration-tab="variables" tabindex="-1">Variables</button>
           <button id="configurationTab-display" type="button" role="tab" aria-selected="false" aria-controls="configurationPanel-display" data-configuration-tab="display" tabindex="-1">Display Manager</button>
           <button id="configurationTab-agent" type="button" role="tab" aria-selected="false" aria-controls="configurationPanel-agent" data-configuration-tab="agent" tabindex="-1">Agent MLC</button>
           <button id="configurationTab-settings" type="button" role="tab" aria-selected="false" aria-controls="configurationPanel-settings" data-configuration-tab="settings" tabindex="-1">Réglages accueil</button>
@@ -260,6 +261,9 @@
         </section>
         <section id="configurationPanel-logs" role="tabpanel" aria-labelledby="configurationTab-logs" data-configuration-panel="logs" hidden>
           <iframe title="Journaux ServerCOM" src="/server-log/" loading="lazy"></iframe>
+        </section>
+        <section id="configurationPanel-variables" role="tabpanel" aria-labelledby="configurationTab-variables" data-configuration-panel="variables" hidden>
+          <iframe title="Variables ServerCOM" src="/server-log/variables.html" loading="lazy"></iframe>
         </section>
         <section id="configurationPanel-display" role="tabpanel" aria-labelledby="configurationTab-display" data-configuration-panel="display" hidden>
           <iframe title="Display Manager" src="/display/" loading="lazy"></iframe>

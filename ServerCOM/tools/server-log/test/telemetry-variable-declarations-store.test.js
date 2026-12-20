@@ -62,6 +62,35 @@ test("le store persiste atomiquement une liste blanche de Custom Variables Compa
   assert.equal(fs.existsSync(`${configPath}.staging`), false);
 });
 
+test("le store conserve v1 sans perte et accepte le mode quotidien v2 par variable", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "serverlog-telemetry-"));
+  const configPath = path.join(directory, "telemetry-variables.json");
+  fs.writeFileSync(configPath, JSON.stringify({
+    formatVersion: 1,
+    cadenceSeconds: 30,
+    variables: [{ key: "legacy.on", source: "companion-custom", variableId: "Legacy", type: "boolean" }],
+  }));
+  const store = createTelemetryVariableDeclarationsStore({ configPath });
+  const initial = store.read();
+  assert.deepEqual(initial.configuration, {
+    formatVersion: 1,
+    cadenceSeconds: 30,
+    variables: [{ key: "legacy.on", source: "companion-custom", variableId: "Legacy", type: "boolean" }],
+  });
+
+  const projection = store.replace({
+    expectedRevision: initial.revision,
+    configuration: {
+      formatVersion: 2,
+      variables: [{ key: "projector.hours", source: "companion-custom", variableId: "Hours", type: "number", mode: "daily", label: "Heures" }],
+    },
+  });
+  assert.deepEqual(projection.configuration, {
+    formatVersion: 2,
+    variables: [{ key: "projector.hours", source: "companion-custom", variableId: "Hours", type: "number", mode: "daily", label: "Heures" }],
+  });
+});
+
 test("le store accepte une variable déclarée par nom de connexion et variable de module", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "serverlog-telemetry-"));
   const store = createTelemetryVariableDeclarationsStore({

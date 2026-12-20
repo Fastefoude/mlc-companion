@@ -19,7 +19,7 @@ test('resolveTask accepte uniquement le couple déclaré et retourne une forme g
     action: 'precheck',
     leaseExpiresAt: '2030-01-15T12:00:00.000Z',
   })
-  assert.deepEqual(registry.supported(), [{ adapter: 'companion-runtime', actions: ['precheck'] }])
+  assert.deepEqual(registry.supported(), [{ adapter: 'companion-runtime', actions: ['precheck', 'refresh-daily-variables'] }])
 })
 
 test('resolveTask refuse tout adaptateur ou action non déclarés avant toute capacité locale', () => {
@@ -81,11 +81,11 @@ const REBOOT_TASK = Object.freeze({
 
 test('rebootEnabled ouvre l action reboot déclarée et la résout, désactivé il la refuse', () => {
   const disabled = createAdapterRegistry()
-  assert.deepEqual(disabled.supported(), [{ adapter: 'companion-runtime', actions: ['precheck'] }])
+  assert.deepEqual(disabled.supported(), [{ adapter: 'companion-runtime', actions: ['precheck', 'refresh-daily-variables'] }])
   assert.throws(() => disabled.resolveTask(REBOOT_TASK), { code: 'MLC_AGENT_ADAPTER_UNSUPPORTED' })
 
   const enabled = createAdapterRegistry({ rebootEnabled: true, localDeviceId: REBOOT_TASK.reboot.deviceId })
-  assert.deepEqual(enabled.supported(), [{ adapter: 'companion-runtime', actions: ['precheck', 'reboot'] }])
+  assert.deepEqual(enabled.supported(), [{ adapter: 'companion-runtime', actions: ['precheck', 'refresh-daily-variables', 'reboot'] }])
   assert.deepEqual(enabled.resolveTask(REBOOT_TASK), {
     operationId: OPERATION_ID,
     adapter: 'companion-runtime',

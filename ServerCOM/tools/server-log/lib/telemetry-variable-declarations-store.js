@@ -38,12 +38,14 @@ function hasOnlyKeys(value, allowedKeys) {
   return isPlainObject(value) && Object.keys(value).every((key) => allowedKeys.includes(key));
 }
 
-function normalizeDeclaration(value) {
+function normalizeDeclaration(value, { requireMode = false } = {}) {
   const requiredKeys = ["key", "source", "variableId", "type"];
-  const allowedKeys = [...requiredKeys, "connectionLabel", "unit", "label"];
+  const allowedKeys = [...requiredKeys, "connectionLabel", "unit", "label", "mode"];
   const isCustom = value?.source === "companion-custom";
   const isModuleVariable = value?.source === "companion-variable";
   if (!hasOnlyKeys(value, allowedKeys) || !requiredKeys.every((key) => Object.hasOwn(value, key))
+    || (requireMode && !Object.hasOwn(value, "mode"))
+    || (Object.hasOwn(value, "mode") && !["daily", "on-change"].includes(value.mode))
     || typeof value.key !== "string" || !VARIABLE_KEY_PATTERN.test(value.key)
     || (!isCustom && !isModuleVariable)
     || typeof value.variableId !== "string" || !/^[^\x00-\x1f\x7f]{1,256}$/.test(value.variableId)
@@ -64,25 +66,27 @@ function normalizeDeclaration(value) {
   if (isModuleVariable) declaration.connectionLabel = value.connectionLabel;
   if (Object.hasOwn(value, "unit")) declaration.unit = value.unit;
   if (Object.hasOwn(value, "label")) declaration.label = value.label;
+  if (Object.hasOwn(value, "mode")) declaration.mode = value.mode;
   return declaration;
 }
 
 function normalizeConfiguration(value) {
-  if (!hasOnlyKeys(value, ["formatVersion", "cadenceSeconds", "variables"])
-    || value.formatVersion !== 1
-    || !Number.isInteger(value.cadenceSeconds) || value.cadenceSeconds < 1
+  const isV1 = value?.formatVersion === 1;
+  const isV2 = value?.formatVersion === 2;
+  const allowedKeys = isV1 ? ["formatVersion", "cadenceSeconds", "variables"] : ["formatVersion", "variables"];
+  if (!hasOnlyKeys(value, allowedKeys)
+    || (!isV1 && !isV2)
+    || (isV1 && (!Number.isInteger(value.cadenceSeconds) || value.cadenceSeconds < 1))
     || !Array.isArray(value.variables) || value.variables.length > 64) {
     throw unavailable();
   }
 
-  const variables = value.variables.map(normalizeDeclaration);
+  const variables = value.variables.map((item) => normalizeDeclaration(item, { requireMode: isV2 }));
   if (new Set(variables.map((variable) => variable.key)).size !== variables.length) throw unavailable();
 
-  return {
-    formatVersion: 1,
-    cadenceSeconds: value.cadenceSeconds,
-    variables,
-  };
+  return isV1
+    ? { formatVersion: 1, cadenceSeconds: value.cadenceSeconds, variables }
+    : { formatVersion: 2, variables };
 }
 
 function calculateRevision(configuration) {

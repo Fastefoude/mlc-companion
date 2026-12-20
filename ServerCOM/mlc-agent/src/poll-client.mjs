@@ -57,13 +57,19 @@ function validRebootPayload(value) {
   })
 }
 
+function validRefreshPayload(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join(',') !== 'deviceId,expiresAt,requestId' || !UUID.test(value.requestId) || !UUID.test(value.deviceId) || !ISO_UTC.test(value.expiresAt) || Number.isNaN(Date.parse(value.expiresAt))) return null
+  return Object.freeze({ requestId: value.requestId, deviceId: value.deviceId, expiresAt: value.expiresAt })
+}
+
 function validTask(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   // La voie reboot emprunte le même poll mTLS : sans cette branche, une
   // intention reboot livrée par Centrale serait rejetée par le transport avant
   // toute validation locale de cible.
   const isReboot = value.action === 'reboot'
-  if (Object.keys(value).sort().join(',') !== (isReboot ? 'action,adapter,lease,operationId,reboot' : 'action,adapter,lease,operationId')) return null
+  const isRefresh = value.action === 'refresh-daily-variables'
+  if (Object.keys(value).sort().join(',') !== (isReboot ? 'action,adapter,lease,operationId,reboot' : isRefresh ? 'action,adapter,lease,operationId,refresh' : 'action,adapter,lease,operationId')) return null
   if (typeof value.operationId !== 'string' || !UUID.test(value.operationId)) return null
   if (typeof value.adapter !== 'string' || !SLUG.test(value.adapter)) return null
   if (typeof value.action !== 'string' || !SLUG.test(value.action)) return null
@@ -71,6 +77,11 @@ function validTask(value) {
     || Object.keys(value.lease).join(',') !== 'expiresAt') return null
   if (typeof value.lease.expiresAt !== 'string' || !ISO_UTC.test(value.lease.expiresAt)
     || Number.isNaN(Date.parse(value.lease.expiresAt))) return null
+  if (isRefresh) {
+    const refresh = validRefreshPayload(value.refresh)
+    if (!refresh) return null
+    return Object.freeze({ operationId: value.operationId, lease: Object.freeze({ expiresAt: value.lease.expiresAt }), adapter: value.adapter, action: value.action, refresh })
+  }
   if (!isReboot) {
     return Object.freeze({
       operationId: value.operationId,

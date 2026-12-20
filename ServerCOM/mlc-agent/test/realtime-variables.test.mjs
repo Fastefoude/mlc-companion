@@ -107,3 +107,20 @@ test('le timer poursuit, expurge les erreurs et rejoue exactement le même évé
   assert.deepEqual(failures, [{ event: 'mlc_agent.realtime_variables_pull_failed', category: 'unavailable' }, { event: 'mlc_agent.realtime_variables_pull_failed', category: 'unavailable' }])
   assert.doesNotMatch(JSON.stringify(logs), /SECRET_SENTINEL|token|authorization|payload/i)
 })
+
+test('le runtime force la collecte quotidienne corrélée avant publication', async () => {
+  const scheduled = []
+  const published = []
+  const refresh = Object.freeze({ requestId: '33333333-3333-4333-8333-333333333333', deviceId: '44444444-4444-4444-8444-444444444444', expiresAt: '2030-01-15T12:00:00.000Z' })
+  const runtime = createMlcAgentRuntime({
+    configuration: Object.freeze({ formatVersion: 1, enabled: true, rebootEnabled: false, central: Object.freeze({ baseUrl: 'https://mlc-central.invalid' }), device: Object.freeze({ publicId: refresh.deviceId }) }),
+    bootstrapExists: () => false, deviceIdentity: { read() { return refresh.deviceId } }, bootIdentity: { async read() { return '55555555-5555-4555-8555-555555555555' } },
+    createLoop: () => ({ async runOnce() { return { action: 'refresh-daily-variables', operationId: '22222222-2222-4222-8222-222222222222', refresh } } }),
+    createRealtimePuller: () => ({ async pull({ collection }) { return { ...projectRealtimeVariables(snapshot), collection } } }),
+    createTelemetry: () => ({ async publish() {}, async publishEvents({ events }) { published.push(events[0]); return { accepted: true } } }),
+    timers: { setTimeout(callback) { const timer = { callback }; scheduled.push(timer); return timer }, clearTimeout() {} }, logger: { info() {} }, now: () => new Date('2030-01-15T11:55:00.000Z'),
+  })
+  await runtime.start(); await scheduled[0].callback(); await runtime.stop()
+  const proof = published.find((event) => event.type === 'realtime_variables')
+  assert.deepEqual(proof.payload.collection, { kind: 'daily-refresh', requestId: refresh.requestId, deviceId: refresh.deviceId, completedAt: '2030-01-15T11:55:00.000Z' })
+})

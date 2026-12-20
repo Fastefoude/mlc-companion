@@ -23,6 +23,7 @@ test('loadMigrations charge les fichiers SQL dans l’ordre lexical', async () =
     '013_agent_events.sql',
     '014_device_config_fingerprints.sql',
     '015_agent_events_realtime_variables.sql',
+    '016_daily_variable_refreshes.sql',
   ])
   assert.match(migrations[0].sql, /CREATE TABLE devices/i)
   assert.match(migrations[1].sql, /CREATE TABLE device_credentials/i)

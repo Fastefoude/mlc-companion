@@ -198,6 +198,16 @@ export function createAgentLoop({
       if (postPollBlock) return postPollBlock
 
       const { operationId, adapter, action, leaseExpiresAt } = resolved
+      // Refresh ne traverse aucune voie privilégiée ni artefact. Il est refusé
+      // si l'ordre métier est expiré, puis le runtime force une lecture locale
+      // daily corrélée avant de publier la preuve par le transport mTLS.
+      if (action === 'refresh-daily-variables') {
+        if (Date.parse(resolved.refresh.expiresAt) <= now().getTime()) {
+          logger.info({ event: 'mlc_agent.operation_rejected', reason: 'refresh-expired' })
+          return Object.freeze({ action: 'rejected', reason: 'refresh-expired', operationId })
+        }
+        return Object.freeze({ action: 'refresh-daily-variables', operationId, refresh: resolved.refresh })
+      }
       // Reboot suit une voie distincte : aucun artefact, renouvellement ou
       // événement générique ne peut le faire passer pour confirmé.
       if (action === 'reboot') {

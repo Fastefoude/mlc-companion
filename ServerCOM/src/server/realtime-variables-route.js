@@ -6,6 +6,7 @@ const VERSION = /^[\x20-\x7e]{1,128}$/;
 const VARIABLE_KEY = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){1,3}$/;
 const SENSITIVE_KEY = /(?:token|code|key|secret|password|credential|authorization|auth|cookie|certificate)/i;
 const MAX_BYTES = 2 * 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function validToolVariable(item) {
   if (!item || typeof item !== "object" || Array.isArray(item)
@@ -40,6 +41,17 @@ function validInstant(value) {
   return !Number.isNaN(timestamp) && new Date(timestamp).toISOString() === value;
 }
 
+function refreshCollection(headers) {
+  const requestId = headers?.["x-mlc-refresh-request-id"];
+  const deviceId = headers?.["x-mlc-refresh-device-id"];
+  const completedAt = headers?.["x-mlc-refresh-completed-at"];
+  if (requestId === undefined && deviceId === undefined && completedAt === undefined) return null;
+  if (typeof requestId !== "string" || !UUID.test(requestId)
+    || typeof deviceId !== "string" || !UUID.test(deviceId)
+    || !validInstant(completedAt)) return false;
+  return { kind: "daily-refresh", requestId, deviceId, completedAt };
+}
+
 function project(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)
     || value.formatVersion !== 1 || !validInstant(value.collectedAt)
@@ -55,7 +67,11 @@ function project(value) {
   }
   if (!Array.isArray(value.monitor) || value.monitor.length > 64 || !value.monitor.every(validToolVariable)) return null;
   if (new Set(value.monitor.map((item) => item.key)).size !== value.monitor.length) return null;
-  const result = { formatVersion: 2, collectedAt: value.collectedAt, variables, toolVariables: value.monitor };
+  const collection = value.collection;
+  if (collection !== undefined && (!collection || Object.keys(collection).sort().join(",") !== "completedAt,deviceId,kind,requestId"
+    || collection.kind !== "daily-refresh" || !UUID.test(collection.requestId) || !UUID.test(collection.deviceId)
+    || !validInstant(collection.completedAt))) return null;
+  const result = { formatVersion: 2, collectedAt: value.collectedAt, variables, toolVariables: value.monitor, ...(collection ? { collection } : {}) };
   return Buffer.byteLength(JSON.stringify(result), "utf8") <= MAX_BYTES ? result : null;
 }
 
@@ -70,7 +86,9 @@ function registerRealtimeVariablesRoute(app, { verifyToken, provider } = {}) {
     if (typeof verifyToken !== "function" || !provider || typeof provider.collect !== "function") return unavailable(res);
     try {
       if (await verifyToken(token) !== true) return res.status(401).json({ ok: false, error: { code: "REALTIME_VARIABLES_AUTH_REQUIRED" } });
-      const result = project(await provider.collect());
+      const collection = refreshCollection(req.headers);
+      if (collection === false) return unavailable(res);
+      const result = project(await provider.collect(collection ? { forceDaily: true, collection } : undefined));
       if (!result) return unavailable(res);
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("Content-Type", "application/json; charset=utf-8");

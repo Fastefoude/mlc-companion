@@ -11,7 +11,7 @@ function createApp() {
   const routes = new Map();
   return {
     get(path, handler) { routes.set(`GET ${path}`, handler); },
-    async invoke(method, path, authorization) {
+    async invoke(method, path, authorization, extraHeaders = {}) {
       const response = {
         statusCode: 200,
         headers: {},
@@ -21,7 +21,7 @@ function createApp() {
       };
       const handler = routes.get(`${method} ${path}`);
       if (!handler) return { statusCode: 404 };
-      await handler({ headers: authorization ? { authorization } : {} }, response);
+      await handler({ headers: authorization ? { authorization, ...extraHeaders } : extraHeaders }, response);
       return response;
     },
   };
@@ -157,4 +157,16 @@ test("le provider local reconstruit le format télémétrique existant avant pro
     },
     errors: [{ code: "source-error", token: "sentinel" }],
   });
+});
+
+test("la route transmet uniquement une actualisation daily corrélée validée", async () => {
+  const app = createApp();
+  const collection = { kind: "daily-refresh", requestId: "33333333-3333-4333-8333-333333333333", deviceId: "44444444-4444-4444-8444-444444444444", completedAt: "2026-12-12T18:45:00.000Z" };
+  let received = null;
+  registerRealtimeVariablesRoute(app, { verifyToken: async () => true, provider: { collect: async (options) => { received = options; return { formatVersion: 1, collectedAt: "2026-12-12T18:45:00.000Z", variables: { systemBootedAt: "2026-12-12T10:00:00.000Z" }, monitor: [], collection }; } } });
+  const headers = { "x-mlc-refresh-request-id": collection.requestId, "x-mlc-refresh-device-id": collection.deviceId, "x-mlc-refresh-completed-at": collection.completedAt };
+  const response = await app.invoke("GET", "/api/telemetry/v1/realtime-variables", `Bearer ${TOKEN}`, headers);
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(received, { forceDaily: true, collection });
+  assert.deepEqual(response.body.collection, collection);
 });
