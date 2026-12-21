@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { projectRealtimeVariables, realtimeVariablesEventId } from '../src/realtime-variables.mjs'
+import { createRealtimeVariablesPuller, projectRealtimeVariables, realtimeVariablesEventId } from '../src/realtime-variables.mjs'
 import { createMlcAgentRuntime } from '../src/runtime.mjs'
 
 const snapshot = Object.freeze({ formatVersion: 1, collectedAt: '2030-01-15T12:00:00.000Z', variables: Object.freeze({ systemBootedAt: '2030-01-15T10:00:00.000Z', 'companion.version': '5.1.0', token: 'never' }) })
@@ -104,7 +104,10 @@ test('le timer poursuit, expurge les erreurs et rejoue exactement le même évé
   assert.equal(published[0].eventId, published[1].eventId)
   assert.deepEqual(published.map((event) => event.payload), [projectRealtimeVariables(snapshot), projectRealtimeVariables(snapshot)])
   const failures = logs.filter((event) => event.event === 'mlc_agent.realtime_variables_pull_failed')
-  assert.deepEqual(failures, [{ event: 'mlc_agent.realtime_variables_pull_failed', category: 'unavailable' }, { event: 'mlc_agent.realtime_variables_pull_failed', category: 'unavailable' }])
+  assert.deepEqual(failures, [
+    { event: 'mlc_agent.realtime_variables_pull_failed', category: 'unavailable' },
+    { event: 'mlc_agent.realtime_variables_pull_failed', category: 'unavailable', stage: 'publication', code: 'publication' },
+  ])
   assert.doesNotMatch(JSON.stringify(logs), /SECRET_SENTINEL|token|authorization|payload/i)
 })
 
@@ -124,3 +127,73 @@ test('le runtime force la collecte quotidienne corrélée avant publication', as
   const proof = published.find((event) => event.type === 'realtime_variables')
   assert.deepEqual(proof.payload.collection, { kind: 'daily-refresh', requestId: refresh.requestId, deviceId: refresh.deviceId, completedAt: '2030-01-15T11:55:00.000Z' })
 })
+
+test('l instrumentation HTTP expurgée distingue les échecs de pull sans journaliser les données de doubles', async () => {
+  const secretBody = 'BODY_SECRET_SENTINEL'
+  const secretHeader = 'HEADER_SECRET_SENTINEL'
+  const cases = [
+    { name: '200 JSON', response: { statusCode: 200, headers: { 'content-type': 'application/json', authorization: secretHeader }, body: JSON.stringify(snapshot) }, expected: null },
+    { name: '200 non JSON', response: { statusCode: 200, headers: { 'content-type': 'text/html', authorization: secretHeader }, body: secretBody }, expected: { stage: 'pull', code: 'content_type', contentTypeJson: false } },
+    ...[401, 403, 404, 500].map((statusCode) => ({ name: String(statusCode), response: { statusCode, headers: { 'content-type': 'application/json', authorization: secretHeader }, body: secretBody }, expected: { stage: 'pull', code: 'http_status', httpStatus: statusCode } })),
+    { name: 'absence réponse', response: null, expected: { stage: 'pull', code: 'no_response' } },
+  ]
+  for (const scenario of cases) {
+    const logs = []
+    const response = scenario.response && Object.assign(new EventEmitter(), scenario.response)
+    const puller = createRealtimeVariablesPuller({
+      readFile: () => 'a'.repeat(64),
+      request(_options, onResponse) {
+        return Object.assign(new EventEmitter(), {
+          end() { queueMicrotask(() => { onResponse(response); if (response) { response.emit('data', Buffer.from(response.body)); response.emit('end') } }) },
+          destroy() {},
+        })
+      },
+    })
+    const runtime = createTestRuntime({ puller, logger: { info(event) { logs.push(event) } } })
+    await runOneRealtimeCycle(runtime)
+    const failures = logs.filter((event) => event.event === 'mlc_agent.realtime_variables_pull_failed')
+    if (scenario.expected === null) assert.deepEqual(failures, [])
+    else assert.deepEqual(failures, [{ event: 'mlc_agent.realtime_variables_pull_failed', category: 'http_status', ...scenario.expected }])
+    const serialized = JSON.stringify(failures)
+    assert.doesNotMatch(serialized, new RegExp(`${secretBody}|${secretHeader}`))
+  }
+})
+
+test('l instrumentation expurgée distingue transport, timeout et publication sans propager les champs inattendus', async () => {
+  const secret = 'PUBLISH_SECRET_SENTINEL'
+  const scenarios = [
+    { name: 'transport', puller: () => ({ async pull() { const error = new Error(secret); error.category = 'transport'; error.headers = { authorization: secret }; throw error } }), expected: { stage: 'pull', code: 'transport' } },
+    { name: 'timeout', puller: () => ({ async pull() { const error = new Error(secret); error.category = 'timeout'; error.url = secret; throw error } }), expected: { stage: 'pull', code: 'timeout' } },
+    { name: 'publication', puller: () => ({ async pull() { return projectRealtimeVariables(snapshot) } }), publishEvents: async () => { const error = new Error(secret); error.token = secret; throw error }, expected: { stage: 'publication', code: 'publication' } },
+  ]
+  for (const scenario of scenarios) {
+    const logs = []
+    const runtime = createTestRuntime({ puller: scenario.puller(), publishEvents: scenario.publishEvents, logger: { info(event) { logs.push(event) } } })
+    await runOneRealtimeCycle(runtime)
+    const failures = logs.filter((event) => event.event === 'mlc_agent.realtime_variables_pull_failed')
+    assert.deepEqual(failures, [{ event: 'mlc_agent.realtime_variables_pull_failed', category: scenario.name === 'publication' ? 'unavailable' : scenario.name, ...scenario.expected }])
+    assert.doesNotMatch(JSON.stringify(logs), new RegExp(secret))
+  }
+})
+
+function createTestRuntime({ puller, publishEvents = async () => ({ accepted: true }), logger }) {
+  const scheduled = []
+  const timers = { setTimeout(callback) { const timer = { callback }; scheduled.push(timer); return timer }, clearTimeout() {} }
+  const runtime = createMlcAgentRuntime({
+    configuration: Object.freeze({ formatVersion: 1, enabled: true, rebootEnabled: false, central: Object.freeze({ baseUrl: 'https://central.invalid' }), device: Object.freeze({ publicId: 'device-a' }) }),
+    bootstrapExists: () => false,
+    bootIdentity: { async read() { return '33333333-3333-4333-8333-333333333333' } },
+    createLoop: () => ({ async runOnce() {} }),
+    createRealtimePuller: () => puller,
+    createTelemetry: () => ({ async publish() {}, publishEvents }),
+    timers,
+    logger,
+  })
+  return { runtime, scheduled }
+}
+
+async function runOneRealtimeCycle({ runtime, scheduled }) {
+  await runtime.start()
+  await scheduled[0].callback()
+  await runtime.stop()
+}

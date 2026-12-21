@@ -11,10 +11,11 @@ const TOKEN_PATH = '/etc/mlc-agent/realtime-variables-token'
 const NAMESPACE = '7c58b6c3-8b7d-5d43-b782-2a0d0a2848ba'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function unavailable(category = 'unavailable') {
+function unavailable(category = 'unavailable', diagnostic = null) {
   const error = new Error('MLC_AGENT_REALTIME_VARIABLES_UNAVAILABLE')
   error.code = 'MLC_AGENT_REALTIME_VARIABLES_UNAVAILABLE'
   error.category = category
+  if (diagnostic !== null) error.realtimeVariablesDiagnostic = Object.freeze(diagnostic)
   return error
 }
 
@@ -77,7 +78,12 @@ export function realtimeVariablesEventId(deviceId, bootId, collectedAt) {
 
 function readResponse(response) {
   return new Promise((resolve, reject) => {
-    if (!response || response.statusCode !== 200 || !/^application\/json(?:;|$)/i.test(response.headers?.['content-type'] || '')) return reject(unavailable('http_status'))
+    if (!response) return reject(unavailable('http_status', { code: 'no_response' }))
+    const httpStatus = response.statusCode
+    if (!Number.isInteger(httpStatus) || httpStatus !== 200) {
+      return reject(unavailable('http_status', { code: 'http_status', ...(Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}) }))
+    }
+    if (!/^application\/json(?:;|$)/i.test(response.headers?.['content-type'] || '')) return reject(unavailable('http_status', { code: 'content_type', contentTypeJson: false }))
     const parts = []; let size = 0
     response.on('data', (part) => { size += part.length; if (size > 2 * 1024) reject(unavailable('validation')); else parts.push(part) })
     response.once('error', () => reject(unavailable('transport')))

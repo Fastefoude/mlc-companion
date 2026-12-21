@@ -45,6 +45,31 @@ function realtimeVariablesFailureCategory(error) {
     : 'unavailable'
 }
 
+const REALTIME_VARIABLES_DIAGNOSTIC_CODES = new Set([
+  'no_response',
+  'http_status',
+  'content_type',
+  'transport',
+  'timeout',
+  'publication',
+])
+
+function realtimeVariablesFailureEvent(error, stage = 'pull') {
+  const category = realtimeVariablesFailureCategory(error)
+  const event = { event: 'mlc_agent.realtime_variables_pull_failed', category }
+  if (stage === 'publication') return Object.freeze({ ...event, stage: 'publication', code: 'publication' })
+  const diagnostic = error?.realtimeVariablesDiagnostic
+  const code = REALTIME_VARIABLES_DIAGNOSTIC_CODES.has(diagnostic?.code)
+    ? diagnostic.code
+    : (category === 'transport' || category === 'timeout' ? category : null)
+  if (code === null) return Object.freeze(event)
+  event.stage = 'pull'
+  event.code = code
+  if (Number.isInteger(diagnostic?.httpStatus) && diagnostic.httpStatus >= 100 && diagnostic.httpStatus <= 599) event.httpStatus = diagnostic.httpStatus
+  if (typeof diagnostic?.contentTypeJson === 'boolean') event.contentTypeJson = diagnostic.contentTypeJson
+  return Object.freeze(event)
+}
+
 function enrollmentFailureEvent(error) {
   const failure = error?.enrollmentFailure
   const category = ENROLLMENT_FAILURE_CATEGORIES.has(failure?.category)
@@ -167,10 +192,14 @@ export function createMlcAgentRuntime({
             occurredAt: snapshot.collectedAt, payload: snapshot,
           })
         }
-        await telemetry.publishEvents({ configuration, events: [pendingRealtimeEvent] })
-        pendingRealtimeEvent = null
+        try {
+          await telemetry.publishEvents({ configuration, events: [pendingRealtimeEvent] })
+          pendingRealtimeEvent = null
+        } catch (error) {
+          logger.info(realtimeVariablesFailureEvent(error, 'publication'))
+        }
       } catch (error) {
-        logger.info({ event: 'mlc_agent.realtime_variables_pull_failed', category: realtimeVariablesFailureCategory(error) })
+        logger.info(realtimeVariablesFailureEvent(error))
       }
       if (state !== 'idle') return
       failures = failed ? failures + 1 : 0
