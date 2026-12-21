@@ -170,3 +170,82 @@ test("la route transmet uniquement une actualisation daily corrélée validée",
   assert.deepEqual(received, { forceDaily: true, collection });
   assert.deepEqual(response.body.collection, collection);
 });
+
+test("les échecs 503 émettent seulement des codes fermés et le journal ne bloque pas la route", async () => {
+  const secret = "token=synthetic-secret headers=synthetic payload=synthetic variable.name=synthetic /synthetic https://synthetic.invalid Error: synthetic";
+  const cases = [
+    {
+      name: "dependency",
+      options: { verifyToken: async () => true },
+      headers: {},
+      expected: "REALTIME_VARIABLES_DEPENDENCY_UNAVAILABLE",
+    },
+    {
+      name: "verification",
+      options: { verifyToken: async () => { throw new Error(secret); }, provider: { collect: async () => ({}) } },
+      headers: {},
+      expected: "REALTIME_VARIABLES_VERIFICATION_FAILED",
+    },
+    {
+      name: "refresh headers",
+      options: { verifyToken: async () => true, provider: { collect: async () => ({}) } },
+      headers: { "x-mlc-refresh-request-id": secret },
+      expected: "REALTIME_VARIABLES_REFRESH_HEADERS_INVALID",
+    },
+    {
+      name: "provider collection",
+      options: { verifyToken: async () => true, provider: { collect: async () => { throw new Error(secret); } } },
+      headers: {},
+      expected: "REALTIME_VARIABLES_PROVIDER_COLLECTION_FAILED",
+    },
+    {
+      name: "projection",
+      options: { verifyToken: async () => true, provider: { collect: async () => ({ formatVersion: 1, collectedAt: "bad", variables: {} }) } },
+      headers: {},
+      expected: "REALTIME_VARIABLES_PROJECTION_FAILED",
+    },
+    {
+      name: "unexpected exception",
+      options: { verifyToken: async () => true, provider: { collect: async () => { const value = {}; Object.defineProperty(value, "formatVersion", { get() { throw new Error(secret); } }); return value; } } },
+      headers: {},
+      expected: "REALTIME_VARIABLES_EXCEPTION",
+    },
+  ];
+
+  for (const scenario of cases) {
+    const app = createApp();
+    const events = [];
+    registerRealtimeVariablesRoute(app, {
+      ...scenario.options,
+      logger: { warn: (...args) => events.push(args) },
+    });
+    const response = await app.invoke("GET", "/api/telemetry/v1/realtime-variables", `Bearer ${TOKEN}`, scenario.headers);
+    assert.equal(response.statusCode, 503, scenario.name);
+    assert.deepEqual(response.body, { ok: false, error: { code: "REALTIME_VARIABLES_UNAVAILABLE" } }, scenario.name);
+    assert.deepEqual(events, [["REALTIME_VARIABLES_UNAVAILABLE", scenario.expected]], scenario.name);
+    assert.equal(JSON.stringify(events).includes(secret), false, scenario.name);
+  }
+
+  const app = createApp();
+  registerRealtimeVariablesRoute(app, {
+    verifyToken: async () => true,
+    provider: { collect: async () => { throw new Error(secret); } },
+    logger: { warn: () => { throw new Error(secret); } },
+  });
+  const response = await app.invoke("GET", "/api/telemetry/v1/realtime-variables", `Bearer ${TOKEN}`);
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(response.body, { ok: false, error: { code: "REALTIME_VARIABLES_UNAVAILABLE" } });
+});
+
+test("un succès ne journalise aucun événement 503", async () => {
+  const app = createApp();
+  const events = [];
+  registerRealtimeVariablesRoute(app, {
+    verifyToken: async () => true,
+    provider: { collect: async () => ({ formatVersion: 1, collectedAt: "2026-12-12T18:45:00.000Z", variables: { systemBootedAt: "2026-12-12T10:00:00.000Z" } }) },
+    logger: { warn: (...args) => events.push(args) },
+  });
+  const response = await app.invoke("GET", "/api/telemetry/v1/realtime-variables", `Bearer ${TOKEN}`);
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(events, []);
+});

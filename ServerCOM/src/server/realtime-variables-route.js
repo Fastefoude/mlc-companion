@@ -75,26 +75,62 @@ function project(value) {
   return Buffer.byteLength(JSON.stringify(result), "utf8") <= MAX_BYTES ? result : null;
 }
 
-function unavailable(res) {
+const UNAVAILABLE_STAGES = Object.freeze({
+  DEPENDENCY: "REALTIME_VARIABLES_DEPENDENCY_UNAVAILABLE",
+  VERIFICATION: "REALTIME_VARIABLES_VERIFICATION_FAILED",
+  REFRESH_HEADERS: "REALTIME_VARIABLES_REFRESH_HEADERS_INVALID",
+  PROVIDER: "REALTIME_VARIABLES_PROVIDER_COLLECTION_FAILED",
+  PROJECTION: "REALTIME_VARIABLES_PROJECTION_FAILED",
+  EXCEPTION: "REALTIME_VARIABLES_EXCEPTION",
+});
+
+function unavailable(res, logger, stage) {
+  try {
+    if (logger && typeof logger.warn === "function") logger.warn("REALTIME_VARIABLES_UNAVAILABLE", stage);
+  } catch {
+    // Logging must not alter the public response.
+  }
   return res.status(503).json({ ok: false, error: { code: "REALTIME_VARIABLES_UNAVAILABLE" } });
 }
 
-function registerRealtimeVariablesRoute(app, { verifyToken, provider } = {}) {
+function registerRealtimeVariablesRoute(app, { verifyToken, provider, logger = console } = {}) {
   app.get("/api/telemetry/v1/realtime-variables", async (req, res) => {
     const token = bearerToken(req.headers?.authorization);
     if (!token) return res.status(401).json({ ok: false, error: { code: "REALTIME_VARIABLES_AUTH_REQUIRED" } });
-    if (typeof verifyToken !== "function" || !provider || typeof provider.collect !== "function") return unavailable(res);
+    if (typeof verifyToken !== "function" || !provider || typeof provider.collect !== "function") {
+      return unavailable(res, logger, UNAVAILABLE_STAGES.DEPENDENCY);
+    }
     try {
       if (await verifyToken(token) !== true) return res.status(401).json({ ok: false, error: { code: "REALTIME_VARIABLES_AUTH_REQUIRED" } });
-      const collection = refreshCollection(req.headers);
-      if (collection === false) return unavailable(res);
-      const result = project(await provider.collect(collection ? { forceDaily: true, collection } : undefined));
-      if (!result) return unavailable(res);
+    } catch {
+      return unavailable(res, logger, UNAVAILABLE_STAGES.VERIFICATION);
+    }
+    let collection;
+    try {
+      collection = refreshCollection(req.headers);
+    } catch {
+      return unavailable(res, logger, UNAVAILABLE_STAGES.EXCEPTION);
+    }
+    if (collection === false) return unavailable(res, logger, UNAVAILABLE_STAGES.REFRESH_HEADERS);
+    let collected;
+    try {
+      collected = await provider.collect(collection ? { forceDaily: true, collection } : undefined);
+    } catch {
+      return unavailable(res, logger, UNAVAILABLE_STAGES.PROVIDER);
+    }
+    let result;
+    try {
+      result = project(collected);
+    } catch {
+      return unavailable(res, logger, UNAVAILABLE_STAGES.EXCEPTION);
+    }
+    if (!result) return unavailable(res, logger, UNAVAILABLE_STAGES.PROJECTION);
+    try {
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       return res.status(200).json(result);
     } catch {
-      return unavailable(res);
+      return unavailable(res, logger, UNAVAILABLE_STAGES.EXCEPTION);
     }
   });
 }
