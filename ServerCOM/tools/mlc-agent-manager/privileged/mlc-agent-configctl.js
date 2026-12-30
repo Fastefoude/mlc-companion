@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const { createMlcAgentConfigPrivilegedHelper } = require("./privileged-helper");
 
-const ACTIONS = new Set(["read-projection", "update-configuration", "install-bootstrap", "verify-reboot-token"]);
+const ACTIONS = new Set(["read-projection", "update-configuration", "install-bootstrap", "verify-reboot-token", "verify-realtime-variables-token"]);
 
 function emit(payload, code) {
   process.stdout.write(`${JSON.stringify(payload)}\n`);
