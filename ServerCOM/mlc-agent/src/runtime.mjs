@@ -9,6 +9,9 @@ import { createServerComTelemetryClient } from './telemetry-client.mjs'
 import { createBootIdentity } from './boot-identity.mjs'
 import { createLocalDeviceIdentity } from './device-identity.mjs'
 import { createRealtimeVariablesPuller, realtimeVariablesEventId } from './realtime-variables.mjs'
+import { createRebootAnnouncer } from './reboot-announcer.mjs'
+import { determineSourceAddress as defaultDetermineSourceAddress } from './source-address.mjs'
+import { isUsableRebootAddress } from './reboot-address.mjs'
 
 const BOOTSTRAP_PATH = '/var/lib/mlc-agent/bootstrap.json'
 const DEFAULT_INTERVAL_MS = 30_000
@@ -116,6 +119,7 @@ export function createMlcAgentRuntime({
   // l'injection `bootIdentity` du runtime serait silencieusement ignorée et
   // aucun `variables.bootId` ne serait produit dans le chemin par défaut.
   createTelemetry = (options) => createServerComTelemetryClient(options),
+  determineSourceAddress = defaultDetermineSourceAddress,
   telemetryClientOptions = {},
   createRealtimePuller = (options) => createRealtimeVariablesPuller(options),
   realtimePullerOptions = {},
@@ -132,7 +136,7 @@ export function createMlcAgentRuntime({
 } = {}) {
   if (typeof loadConfiguration !== 'function' || typeof bootstrapExists !== 'function'
     || !enrollmentClient || typeof enrollmentClient.enroll !== 'function'
-    || typeof createLoop !== 'function' || typeof buildRebootPrivilegedClient !== 'function' || typeof createTelemetry !== 'function' || typeof createRealtimePuller !== 'function'
+    || typeof createLoop !== 'function' || typeof buildRebootPrivilegedClient !== 'function' || typeof createTelemetry !== 'function' || typeof createRealtimePuller !== 'function' || typeof determineSourceAddress !== 'function'
     || typeof buildRebootPrerequisites !== 'function' || typeof buildRebootExecutor !== 'function'
     || !bootIdentity || typeof bootIdentity.read !== 'function'
     || !deviceIdentity || typeof deviceIdentity.read !== 'function'
@@ -153,6 +157,7 @@ export function createMlcAgentRuntime({
   let configuration = null
   let loop = null
   let telemetry = null
+  let rebootAnnouncer = null
   let realtimePuller = null
   let pendingRealtimeEvent = null
   let timer = null
@@ -269,8 +274,25 @@ export function createMlcAgentRuntime({
               // L’événement post-boot est best-effort : l’agent reste disponible.
             }
           }
+          if (typeof telemetry.announceRebootDestination === 'function') {
+            const activeConfiguration = configuration
+            const activeTelemetry = telemetry
+            rebootAnnouncer = createRebootAnnouncer({
+              timers,
+              detect: async () => {
+                const host = await determineSourceAddress({ destination: new URL(activeConfiguration.central.baseUrl).hostname })
+                if (!isUsableRebootAddress(host)) throw runtimeUnavailable()
+                return host
+              },
+              send: (host) => activeTelemetry.announceRebootDestination({ configuration: activeConfiguration, host }),
+              onFailure: () => logger.info({ event: 'mlc_agent.reboot_address_announcement_failed' }),
+            })
+            rebootAnnouncer.start()
+          }
           schedule(0)
         } catch (error) {
+          rebootAnnouncer?.stop()
+          rebootAnnouncer = null
           state = 'stopped'
           configuration = null
           loop = null
@@ -287,6 +309,9 @@ export function createMlcAgentRuntime({
     },
     async stop() {
       if (state === 'stopped') return publicSnapshot(null, state)
+      state = 'stopping'
+      await rebootAnnouncer?.stop()
+      rebootAnnouncer = null
       state = 'stopped'
       configuration = null
       loop = null

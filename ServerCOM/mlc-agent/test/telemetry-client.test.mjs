@@ -40,6 +40,21 @@ function fakeRequest({ statusCode = 200, body = '', contentType = 'application/j
   return { calls, writes, request }
 }
 
+test('annonce utilise le transport mTLS et ne reconnaît que le succès effectif', async () => {
+  const central = fakeRequest({ statusCode: 204 })
+  const identity = { ...IDENTITY, privateKeyPem: ['-----BEGIN PRIVATE KEY-----', 'fixture', '-----END PRIVATE KEY-----', ''].join('\n') }
+  const client = createServerComTelemetryClient({ loadIdentity: () => identity, request: central.request })
+  assert.deepEqual(await client.announceRebootDestination({ configuration: CONFIGURATION, host: '10.0.0.5' }), { accepted: true })
+  assert.equal(central.calls[0].path, '/api/agent/v1/mtls/reboot-destination')
+  assert.equal(central.calls[0].rejectUnauthorized, true)
+  assert.equal(central.calls[0].minVersion, 'TLSv1.3')
+  assert.deepEqual(JSON.parse(central.writes[0]), { host: '10.0.0.5' })
+  const failed = createServerComTelemetryClient({ loadIdentity: () => identity, request: fakeRequest({ statusCode: 409 }).request })
+  await assert.rejects(failed.announceRebootDestination({ configuration: CONFIGURATION, host: '10.0.0.5' }))
+  const pending = createServerComTelemetryClient({ loadIdentity: () => identity, request: fakeRequest({ statusCode: 202 }).request })
+  await assert.rejects(pending.announceRebootDestination({ configuration: CONFIGURATION, host: '10.0.0.5' }))
+})
+
 test('createServerComTelemetryClient lit strictement ServerCOM puis publie le même contrat par mTLS TLS 1.3', async () => {
   const local = fakeRequest({ body: JSON.stringify(TELEMETRY) })
   const central = fakeRequest({ statusCode: 202, body: '' })

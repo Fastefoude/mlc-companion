@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { Client } from 'pg'
+import { isValidRebootHost } from './reboot-destination.mjs'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43,128}$/
@@ -502,6 +503,33 @@ export function createEnrollmentRepository({
           [deviceId, token, baseUrl],
         )
         return true
+      })
+    },
+    async updateRebootHost({ deviceId, host, identity }) {
+      requireUuid(deviceId, 'deviceId')
+      if (!isValidRebootHost(host)) throw new Error('Hôte reboot invalide.')
+      if (typeof identity?.serialHex !== 'string' || !SERIAL_PATTERN.test(identity.serialHex)
+        || typeof identity.publicKeySha256 !== 'string' || !HASH_PATTERN.test(identity.publicKeySha256)
+        || typeof identity.subjectAltName !== 'string' || !SUBJECT_ALT_NAME_PATTERN.test(identity.subjectAltName)) {
+        throw new Error('Identité mTLS invalide.')
+      }
+      return withClient(async (client) => {
+        const result = await client.query(
+          `WITH active AS MATERIALIZED (
+             SELECT d.id FROM devices d
+             JOIN device_certificates c ON c.device_id = d.id
+             WHERE d.id = $1 AND d.enrollment_state = 'enrolled' AND d.revoked_at IS NULL
+               AND c.serial_hex = $3 AND c.public_key_sha256 = $4 AND c.subject_alt_name = $5
+               AND c.revoked_at IS NULL AND c.not_before <= now() AND c.not_after > now()
+             FOR UPDATE OF d, c
+           )
+           UPDATE device_reboot_channels
+           SET servercom_base_url = regexp_replace(servercom_base_url, '^(https?://)[^/:?#@]+', E'\\\\1' || $2)
+           WHERE device_id IN (SELECT id FROM active)
+             AND servercom_base_url ~ '^https?://[^/:?#@]+(:[0-9]+)?([/?#]|$)'`,
+          [deviceId, host, identity.serialHex.toLowerCase(), identity.publicKeySha256.toLowerCase(), identity.subjectAltName],
+        )
+        return result.rowCount === 1
       })
     },
     async listConfigChannels() {

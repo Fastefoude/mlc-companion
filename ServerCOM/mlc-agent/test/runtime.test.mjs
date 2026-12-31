@@ -460,8 +460,8 @@ test('la fabrique télémétrie par défaut transmet le bootId du runtime au cli
   })
 
   await runtime.start()
-  assert.equal(scheduled.length, 1)
-  await scheduled[0].callback()
+  assert.equal(scheduled.length, 2) // annonce d'adresse, puis boucle de télémétrie
+  await scheduled[1].callback()
   await runtime.stop()
 
   assert.equal(postedBodies.length, 2)

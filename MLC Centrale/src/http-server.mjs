@@ -5,6 +5,7 @@ import { createAgentPollWaiter, MAX_AGENT_POLL_WAIT_MS } from './agent-poll-wait
 import { createConfigPullClient } from './config-pull-client.mjs'
 import { serveAdminAsset } from './admin-ui.mjs'
 import { encodeEnrollmentCode } from './enrollment-code.mjs'
+import { isValidRebootHost } from './reboot-destination.mjs'
 
 const SESSION_COOKIE = 'mlc_operator_session'
 const MAX_JSON_BYTES = 8 * 1024
@@ -1310,6 +1311,39 @@ export function createHealthServer({
           })
         }
       }
+      return
+    }
+
+    if (request.url === '/api/agent/v1/mtls/reboot-destination' && request.method === 'POST') {
+      if (typeof request.headers.authorization === 'string') {
+        sendJson(response, 401, { error: 'mtls_requis' }); return
+      }
+      if (!mtlsAuthenticator || typeof mtlsAuthenticator.authenticate !== 'function') {
+        sendJson(response, 503, { error: 'mtls_indisponible' }); return
+      }
+      const authenticated = await mtlsAuthenticator.authenticate(request)
+      if (!authenticated.configured) { sendJson(response, 503, { error: 'mtls_indisponible' }); return }
+      if (!authenticated.device) { sendJson(response, 401, { error: 'mtls_requis' }); return }
+      let body
+      try { body = await readJson(request, { maximumBytes: 1024 }) } catch {
+        sendJson(response, 400, { error: 'destination_invalide' }); return
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body)
+        || Object.keys(body).join(',') !== 'host' || !isValidRebootHost(body.host)) {
+        sendJson(response, 400, { error: 'destination_invalide' }); return
+      }
+      // Ne pas laisser un agent authentifié rediriger le jeton reboot vers
+      // un tiers. La source est celle du socket TLS, jamais un en-tête proxy.
+      const peer = request.socket?.remoteAddress?.replace(/^::ffff:/i, '')
+      if (peer !== body.host) { sendJson(response, 403, { error: 'adresse_source_incoherente' }); return }
+      if (!enrollmentRepository || typeof enrollmentRepository.updateRebootHost !== 'function') {
+        sendJson(response, 503, { error: 'canal_indisponible' }); return
+      }
+      try {
+        const updated = await enrollmentRepository.updateRebootHost({ deviceId: authenticated.device.id, host: body.host, identity: authenticated.identity })
+        if (updated !== true) { sendJson(response, 409, { error: 'reboot_canal_absent' }); return }
+      } catch { sendJson(response, 503, { error: 'canal_indisponible' }); return }
+      sendEmpty(response, 204)
       return
     }
 

@@ -47,7 +47,7 @@ test('authentifie un certificat TLS autorisé par serial, SPKI, SAN et état Pos
     },
   })
 
-  assert.deepEqual(result, { configured: true, device: { id: deviceId, devicePublicId: 'mlc-agent-mtls-001' } })
+  assert.deepEqual(result, { configured: true, device: { id: deviceId, devicePublicId: 'mlc-agent-mtls-001' }, identity: calls[0] })
   assert.deepEqual(calls, [{
     serialHex: certificate.serialNumber.replaceAll(':', '').toLowerCase(),
     publicKeySha256: createHash('sha256').update(Buffer.from(certificate.publicKey.rawData)).digest('hex'),

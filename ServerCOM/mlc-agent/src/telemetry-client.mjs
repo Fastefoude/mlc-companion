@@ -2,6 +2,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { loadMtlsIdentity } from './mtls-identity-client.mjs'
 import { projectRealtimeVariables } from './realtime-variables.mjs'
+import { isUsableRebootAddress } from './reboot-address.mjs'
 
 
 const MAX_LOCAL_RESPONSE_BYTES = 64 * 1024
@@ -248,6 +249,28 @@ export function createServerComTelemetryClient({
     || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) throw unavailable()
 
   return Object.freeze({
+    async announceRebootDestination({ configuration, host } = {}) {
+      try {
+        const url = centralUrl(configuration)
+        const identity = requireIdentity(loadIdentity())
+        if (!isUsableRebootAddress(host)) throw unavailable()
+        const body = JSON.stringify({ host })
+        return await boundedRequest({
+          request,
+          options: {
+            protocol: 'https:', hostname: url.hostname, port: url.port || undefined, servername: url.hostname,
+            method: 'POST', path: '/api/agent/v1/mtls/reboot-destination',
+            ca: identity.caCertificatePem, cert: identity.clientCertificatePem, key: identity.privateKeyPem,
+            rejectUnauthorized: true, minVersion: 'TLSv1.3',
+            headers: { accept: 'application/json', 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) },
+          },
+          timeoutMs, write: body, parseResponse: async (response) => {
+            if (response?.statusCode !== 204) throw unavailable()
+            return readCentralResponse(response)
+          },
+        })
+      } catch { throw unavailable() }
+    },
     async publish({ configuration } = {}) {
       try {
         const url = centralUrl(configuration)

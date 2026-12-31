@@ -41,7 +41,8 @@ export function createMtlsAuthenticator({ mtlsRepository } = {}) {
       const identity = certificateIdentity(request)
       if (!identity) return { configured: true, device: null }
       try {
-        return { configured: true, device: await mtlsRepository.authenticate(identity) }
+        const device = await mtlsRepository.authenticate(identity)
+        return { configured: true, device, identity: device ? identity : null }
       } catch {
         return { configured: true, device: null }
       }
