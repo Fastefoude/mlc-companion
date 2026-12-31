@@ -66,6 +66,7 @@ test('le timer poursuit, expurge les erreurs et rejoue exactement le même évé
   const runtime = createMlcAgentRuntime({
     configuration: Object.freeze({ formatVersion: 1, enabled: true, rebootEnabled: false, central: Object.freeze({ baseUrl: 'https://mlc-central.invalid' }), device: Object.freeze({ publicId: 'device-a' }) }),
     bootstrapExists: () => false,
+    deviceIdentity: { read() { return '44444444-4444-4444-8444-444444444444' } },
     bootIdentity: { async read() { return '33333333-3333-4333-8333-333333333333' } },
     createLoop: () => ({ async runOnce() {} }),
     createRealtimePuller: () => ({
@@ -182,6 +183,7 @@ function createTestRuntime({ puller, publishEvents = async () => ({ accepted: tr
   const runtime = createMlcAgentRuntime({
     configuration: Object.freeze({ formatVersion: 1, enabled: true, rebootEnabled: false, central: Object.freeze({ baseUrl: 'https://central.invalid' }), device: Object.freeze({ publicId: 'device-a' }) }),
     bootstrapExists: () => false,
+    deviceIdentity: { read() { return '44444444-4444-4444-8444-444444444444' } },
     bootIdentity: { async read() { return '33333333-3333-4333-8333-333333333333' } },
     createLoop: () => ({ async runOnce() {} }),
     createRealtimePuller: () => puller,

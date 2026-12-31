@@ -1,6 +1,7 @@
 import http from 'node:http'
 import https from 'node:https'
 import { loadMtlsIdentity } from './mtls-identity-client.mjs'
+import { readDeviceIdFromCertificate } from './device-identity.mjs'
 import { projectRealtimeVariables } from './realtime-variables.mjs'
 import { isUsableRebootAddress } from './reboot-address.mjs'
 
@@ -237,13 +238,14 @@ function boundedRequest({ request, options, timeoutMs, write, parseResponse }) {
 
 export function createServerComTelemetryClient({
   loadIdentity = loadMtlsIdentity,
+  readCertificateDeviceId = readDeviceIdFromCertificate,
   localRequest = http.request,
   request = https.request,
   bootIdentity = null,
   localTimeoutMs = DEFAULT_LOCAL_TIMEOUT_MS,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 } = {}) {
-  if (typeof loadIdentity !== 'function' || typeof localRequest !== 'function' || typeof request !== 'function'
+  if (typeof loadIdentity !== 'function' || typeof readCertificateDeviceId !== 'function' || typeof localRequest !== 'function' || typeof request !== 'function'
     || (bootIdentity !== null && typeof bootIdentity?.read !== 'function')
     || !Number.isInteger(localTimeoutMs) || localTimeoutMs < 1 || localTimeoutMs > 60_000
     || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) throw unavailable()
@@ -321,10 +323,11 @@ export function createServerComTelemetryClient({
         throw unavailable()
       }
     },
-    async publishEvents({ configuration, events } = {}) {
+    async publishEvents({ configuration, events, expectedDeviceId } = {}) {
       try {
         const url = centralUrl(configuration)
         const identity = requireIdentity(loadIdentity())
+        if (expectedDeviceId !== undefined && (typeof expectedDeviceId !== 'string' || readCertificateDeviceId(identity.clientCertificatePem) !== expectedDeviceId)) throw unavailable()
         const body = JSON.stringify({ events: normalizeEvents(events) })
         return await boundedRequest({
           request,

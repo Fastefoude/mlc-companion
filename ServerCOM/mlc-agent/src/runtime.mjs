@@ -160,6 +160,7 @@ export function createMlcAgentRuntime({
   let rebootAnnouncer = null
   let realtimePuller = null
   let pendingRealtimeEvent = null
+  let localDeviceId = null
   let timer = null
   let failures = 0
   const reportedRebootBootIds = new Set()
@@ -185,20 +186,20 @@ export function createMlcAgentRuntime({
       }
       try {
         const refresh = loopOutcome?.action === 'refresh-daily-variables' ? loopOutcome.refresh : null
+        if (!localDeviceId || (refresh && refresh.deviceId !== localDeviceId)) throw runtimeUnavailable()
         if (pendingRealtimeEvent === null || refresh !== null) {
           const collection = refresh === null ? null : Object.freeze({ kind: 'daily-refresh', requestId: refresh.requestId, deviceId: refresh.deviceId, completedAt: now().toISOString() })
           const snapshot = await realtimePuller.pull(collection ? { collection } : undefined)
           if (collection && (snapshot.collection?.requestId !== collection.requestId || snapshot.collection?.deviceId !== collection.deviceId || snapshot.collection?.kind !== collection.kind)) throw runtimeUnavailable()
           const bootId = await bootIdentity.read()
-          const deviceId = configuration.device?.publicId
-          if (typeof deviceId !== 'string') throw runtimeUnavailable()
+          const deviceId = configuration.device?.publicId ?? localDeviceId
           pendingRealtimeEvent = Object.freeze({
             eventId: realtimeVariablesEventId(deviceId, bootId, snapshot.collectedAt), type: 'realtime_variables',
             occurredAt: snapshot.collectedAt, payload: snapshot,
           })
         }
         try {
-          await telemetry.publishEvents({ configuration, events: [pendingRealtimeEvent] })
+          await telemetry.publishEvents({ configuration, events: [pendingRealtimeEvent], expectedDeviceId: localDeviceId })
           pendingRealtimeEvent = null
         } catch (error) {
           logger.info(realtimeVariablesFailureEvent(error, 'publication'))
@@ -238,7 +239,7 @@ export function createMlcAgentRuntime({
           const rebootEnabled = configuration.rebootEnabled === true
           // L'identité locale issue du SAN mTLS est requise pour vérifier toute
           // commande ciblée (refresh et reboot), sans jamais l'afficher.
-          let localDeviceId = null
+          localDeviceId = null
           try {
             localDeviceId = deviceIdentity.read()
           } catch {
